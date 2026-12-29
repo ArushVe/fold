@@ -1,0 +1,8 @@
+Wardrobe/
+processor
+.DS_Store
+
+__pycache__/
+processor.next
+.env
+.env.*
