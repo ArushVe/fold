@@ -1,3 +1,5 @@
+html{scrollbar-gutter:stable}
+#colors{width:100%;margin-top:12px}
 *{box-sizing:border-box}body{margin:0;background:#fcfbf8;color:#203931;font:15px -apple-system,BlinkMacSystemFont,Arial,sans-serif;--pine:#184a39;--line:#dedfd7}
 button,input,select{font:inherit;color:inherit;border:1px solid var(--line);background:white;border-radius:10px;padding:11px 15px;min-width:0}button{cursor:pointer;font-weight:550;font-size:14px}button:hover{border-color:var(--pine);filter:brightness(.97)}button.primary,.on{background:var(--pine);color:white;border-color:var(--pine)}
 header,.line,nav,strong,#filters,#switch,#demo{display:flex;align-items:center;gap:10px}header,.line{justify-content:space-between}header{padding:17px 5%;border-bottom:1px solid var(--line);background:white}

@@ -65,7 +65,6 @@ function render(){
  document.querySelectorAll('nav button').forEach((el,i)=>el.classList.toggle('on',i===page))
  $('main').className=routes[page]
  $('aside').hidden=page!==1
- $('#colors').hidden=page!==1
  document.title=['Closet','Outfits','Shopping','Color analysis'][page]+' · Fold'
  $('#catalog').hidden=page===3
  $('#profile').hidden=page!==3
@@ -169,9 +168,27 @@ $('#save').onclick=()=>{
  db.looks.unshift({name:name.trim(),ids:picks.map(x=>x.id)});persist();render();toast('Saved to Outfits')
 }
 $('#colors').onclick=browseBook
-$('#personal').onclick=()=>{
- if(!db.profile){if(page!==3)go(3);else toast('Save a profile to enable Personal.');return}
+function usePersonal(){
  db.mode='personal';persist();suggest()
+}
+$('#personal').onclick=()=>{
+ if(db.profile)return usePersonal()
+ const options=Object.keys(seasons).sort().map(name=>'<option>'+name+'</option>').join('')
+ modal('Choose your season',`
+  <p>Save a season for Personal outfits. If you’re unsure, keep exploring or try Color analysis later.</p>
+  <label>Season<select id="quickSeason"><option value="">Select a season</option>${options}</select></label>
+  <div class="line"><button id="cancelSeason">Keep exploring</button><button class="primary" id="saveSeason" disabled>Save &amp; use Personal</button></div>`)
+ const select=$('#quickSeason'),save=$('#saveSeason')
+ $('#cancelSeason').onclick=()=>dialog.close()
+ select.onchange=()=>save.disabled=!select.value
+ save.onclick=()=>{
+  const name=select.value
+  const system=Object.keys(systems).find(key=>systems[key].includes(name))
+  if(!system)return
+  db.profile={name,system,values:[...seasons[name]],secondary:'',useContrast:false,skin:null}
+  dialog.close()
+  usePersonal()
+ }
 }
 $('#explore').onclick=()=>{db.mode='explore';persist();suggest()}
 $('#add').onclick=()=>{if(page===1){go(0);return}shopping=page===2;uploads()}

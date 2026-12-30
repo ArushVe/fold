@@ -66,7 +66,7 @@ Core outfit counts combine the candidate with a top, bottoms and shoes, skipping
 
 ## Color analysis
 
-**Explore** uses color harmony across all seasons. **Personal** adds your saved preferences, giving more weight to colors near the face. Both modes can suggest any piece.
+**Explore** uses color harmony across all seasons. **Personal** adds your saved preferences, giving more weight to colors near the face. Both modes can suggest any piece. If you haven’t saved a profile, select **Personal** in Outfits to choose a season without leaving your look.
 
 ### Start with one portrait
 
