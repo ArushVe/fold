@@ -39,16 +39,19 @@ const button=(label,action,id='',cls='')=>'<button class="'+cls+'" data-act="'+a
 const potential=x=>db.wanted.includes(x)
 function go(n){
  if(n===0&&picks.some(potential)){picks.filter(potential).forEach(drop);suggest()}
- page=n;filter='All';$('#query').value=''
+ page=n;if(page===3)renderProfile();filter='All';$('#query').value=''
  render()
 }
 function card(x){
  return '<article>'+button(garment(x),'pick',x.id,picks.includes(x)?'selected':'')+
  button('•••','edit',x.id,'edit')+'<div class="name">'+dot(x.color)+esc(x.name)+'</div><small>'+esc([x.brand,x.model,x.misc,x.size].filter(Boolean).join(' · ')||x.type)+'</small>'+
- (potential(x)?'<div class="actions">'+button('Try outfits','try',x.id)+button('Bought it','buy',x.id)+'</div>':'')+'</article>'
+ (potential(x)?'<p class="report">'+esc(shoppingReport(x,db.items))+'</p><div class="actions">'+button('Try outfits','try',x.id)+button('Bought it','buy',x.id)+'</div>':'')+'</article>'
 }
 function render(){
  document.querySelectorAll('nav button').forEach((el,i)=>el.classList.toggle('on',i===page))
+ $('#catalog').hidden=page===3
+ $('#profile').hidden=page!==3
+ if(page===3){studio();return}
  $('#title').textContent=['My closet','Saved outfits','Potential wardrobe'][page]
  $('#add').textContent=['＋ Add clothes','New outfit','＋ Upload item'][page]
  $('#browse').hidden=page===1
@@ -66,6 +69,7 @@ function render(){
  shown.map(card).join('')||'<p>'+(!items.length?page?'Upload a product photo or save an idea below. Try it with your clothes before you buy.':'Add photos to start your closet.':'No matching items.')+'</p>'
  const recs=page===2?recommendations(db.items,db.wanted):[]
  $('#ideas').innerHTML=recs.length?'<h2>What to buy next</h2><p>Ideas in colors missing from each category, ranked by how well they pair with your closet.</p>'+recs.map(x=>'<div class="row">'+thumb(x)+'<div><b>'+x.name+'</b><small>Pairs with '+esc(x.matches.map(y=>y.name.toLowerCase()).join(', '))+'</small></div>'+button('Save & try','idea',x.id)+'</div>').join(''):''
+ if(page===2&&db.wanted.length)$('#ideas').insertAdjacentHTML('afterbegin','<details><summary>How are matches counted?</summary><p>Counts show close Wada color matches in each category. Core outfits include the potential piece, a top, bottoms and shoes. A one-piece replaces the top and bottoms. Personal also checks your profile. A plus sign means Fold checked the first 600 combinations. Confirm fit and sizing separately.</p></details>')
  document.querySelectorAll('article').forEach(el=>{
   el.firstElementChild.setAttribute('aria-label',el.querySelector('.name').textContent)
   el.children[1].setAttribute('aria-label',(page===1?'Delete ':'Edit ')+el.querySelector('.name').textContent)
@@ -73,25 +77,36 @@ function render(){
  studio()
 }
 function studio(){
+ const p=personal()
+ $('#personal').classList.toggle('on',!!p)
+ $('#explore').classList.toggle('on',!p)
+ $('#context').textContent=p?p.name+' · Season and Wada harmony':'All seasons · Wada harmony'
+
  picks.sort((a,b)=>rank(a)-rank(b))
  $('#notice').innerHTML=picks.some(potential)?'Includes potential items '+button('Use owned only','owned'):''
  $('#stage').innerHTML=picks.map(x=>'<div class="row">'+thumb(x)+'<div><small>'+(potential(x)?'Potential · ':'')+singular[rank(x)]+'</small><b>'+esc(x.name)+'</b></div>'+button(pins.has(x.id)?'Pinned':'Pin','pin',x.id,pins.has(x.id)?'on':'')+button('×','drop',x.id,'remove')+'</div>').join('')||'<p>Select clothes or suggest an outfit to start.</p>'
  $('#save').disabled=!picks.length
- $('#palette').innerHTML=picks.length?'<div>'+picks.map(x=>dot(x.color)).join('')+'</div>'+esc(stackScore(picks)[1]):''
+ const fit=paletteFit(picks,chosen)
+ const sample=fit.palette&&picks.length>1?'<small>'+(chosen?'Chosen':'Nearest')+' Wada #'+fit.palette.id+(fit.cost>closeMatch?' · loose match':'')+'</small>'+ribbon(fit.palette.colors):''
+ $('#palette').innerHTML=picks.length?sample+'<div>'+picks.map(x=>dot(x.color)).join('')+'</div>'+esc(stackScore(picks)[1]):''
 }
-function reset(){picks=[];pins.clear()}
+let chosen
+function reset(){chosen=null;picks=[];pins.clear()}
 function drop(x){pins.delete(x.id);picks=picks.filter(y=>y!==x)}
 function pick(x){
  for(const y of picks)if(conflict(x,y))drop(y)
  picks.push(x)
 }
-function suggest(){
+const historyKey=()=>personal()?'personalHistory':'foldHistory'
+function suggest(target){
+ recent=JSON.parse(localStorage.getItem(historyKey())||'[]')
+ chosen=target
  const locked=picks.filter(x=>pins.has(x.id))
- picks=suggestSet([...db.items,...locked.filter(potential)],locked,$('#plan').value,recent,picks)
+ picks=suggestSet([...db.items,...locked.filter(potential)],locked,$('#plan').value,recent,picks,target)
  if(picks.length){
   recent.unshift(picks.map(x=>x.id))
   if(recent.length>500)recent.length=60
-  localStorage.foldHistory=JSON.stringify(recent)
+  localStorage.setItem(historyKey(),JSON.stringify(recent))
  }else toast('Add clothes to your closet to get suggestions.')
  render()
 }
@@ -122,7 +137,7 @@ document.onclick=e=>{
  }
  render()
 }
-$('#suggest').onclick=suggest
+$('#suggest').onclick=()=>suggest()
 $('#clear').onclick=()=>{reset();render()}
 $('#mode').onclick=()=>{db.originals=!db.originals;persist();render()}
 $('#query').oninput=render
@@ -131,25 +146,14 @@ $('#save').onclick=()=>{
  if(!name?.trim())return
  db.looks.unshift({name:name.trim(),ids:picks.map(x=>x.id)});persist();render();toast('Saved to Outfits')
 }
-$('#colors').onclick=()=>{
- modal('Color pairings','<p>Choose a palette inspired by Sanzo Wada to find the closest top and bottoms you own.</p>'+pairs.map(([n,title,a,b],i)=>'<button class="pair">'+dot(a)+dot(b)+title+' · #'+n+'</button>').join('')+'<label>Skin swatch<input type="color" id="skin" value="'+(db.skin||'#b47e68')+'"></label><label>Preferred contrast<select id="contrast"><option>off</option><option>soft</option><option>balanced</option><option>strong</option></select></label><button id="apply">Save preferences</button>')
- $('#contrast').value=db.contrast||'off'
- $('#apply').onclick=()=>{db.skin=$('#skin').value;db.contrast=$('#contrast').value;persist();dialog.close();render()}
- document.querySelectorAll('.pair').forEach((el,i)=>el.onclick=()=>{
-  const [,,a,b]=pairs[i]
-  let best=Infinity,duo
-  for(const x of db.items.filter(isUpper))for(const y of db.items.filter(y=>y.type==='Bottoms')){
-   const d=Math.min(distance(x.color,a)+distance(y.color,b),distance(x.color,b)+distance(y.color,a))
-   if(d<best){best=d;duo=[x,y]}
-  }
-  if(!duo)return alert('Add a top and bottoms first.')
-  reset();picks=duo;pins=new Set(duo.map(x=>x.id))
-  $('#plan').value=['Single','Midlayer','Jacket'][rank(duo[0])]
-  dialog.close();suggest()
- })
+$('#colors').onclick=browseBook
+$('#personal').onclick=()=>{
+ if(!db.profile){if(page!==3)go(3);else toast('Save a profile to enable Personal.');return}
+ db.mode='personal';persist();suggest()
 }
-$('#add').onclick=()=>{if(page===1){reset();go(0);return}shopping=page===2;$('#files').click()}
-$('#files').onchange=e=>{batch=Array.from(e.target.files);e.target.value='';next()}
+$('#explore').onclick=()=>{db.mode='explore';persist();suggest()}
+$('#add').onclick=()=>{if(page===1){reset();go(0);return}shopping=page===2;uploads()}
+$('#files').onchange=e=>{startBatch(e.target.files);e.target.value=''}
 async function next(){
  dialog.close()
  const file=batch.shift()
@@ -212,7 +216,6 @@ async function init(){
   db.shoppingVersion=1
   await persist()
  }
- recent=JSON.parse(localStorage.foldHistory||'[]')
  picks=[8707,8710,8701,8721,8729].map(n=>db.items.find(x=>x.source==='IMG_'+n+'.HEIC')).filter(Boolean)
  document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>go(i))
  render()

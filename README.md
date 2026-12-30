@@ -35,19 +35,41 @@ The launcher builds the Swift image processor, starts a local server and opens [
 
 ### 3. Upload your photos
 
-1. Open **Closet** and click **Add clothes**. Select one or more photos from your folder. Upload them here on your Mac, never to the public GitHub repository.
+1. Open **Closet** and click **Add clothes**. Drag photos into the upload area or click **Choose photos**. Each file can be up to 40 MB. Everything happens inside Fold on your Mac. Keep your photos out of the public repository.
 2. Review each photo. Fold uses Apple Vision locally to separate the garment from its background, read labels and compare it with pieces you own. Check the suggested category, color and brand. Review the prefilled fields and correct anything you need to change.
 3. Click **Add & next** to continue through a batch or **Add piece** to finish. Use **•••** on a closet item to edit it later.
 
 Start with a top, bottoms and shoes, then click **Suggest outfit**. You can add the rest of your wardrobe over time.
 
+## My colors
+
+**Explore** works immediately without a portrait or a profile. It uses Wada palettes and wardrobe compatibility across all seasons. **Personal** adds a preference for your colors, especially the outer layer and hats. Any piece can still appear in either mode.
+
+Open **My colors** and choose one of three paths.
+
+- **Know your season?** Select a system and season. Fold offers Classic 12, Japanese 16, Expanded 16, Korean 8 and a custom Neutral Autumn option.
+- **Want an estimate?** Click **Choose portrait**. Use a close, front-facing photo of one person in even daylight. Apple Vision locates the eyes. Fold samples nearby cheek colors and eye shadows, then estimates warmth and contrast and uses those to suggest a starting palette. Lighting, makeup, glasses and camera processing can shift the result. The estimates and numeric presets are styling heuristics.
+- **Prefer to compare colors?** Open **Guided comparisons & fine tuning**. Adjust the five sliders, then choose **Match sliders to a season** to find the nearest label in your selected system.
+
+Review your swatches and click **Save & use Personal**. Portrait processing uses a temporary file on your Mac. Fold saves no portrait or face landmarks. Saving a profile stores your chosen settings and optional skin swatch in the local catalog. **Clear profile** removes them. Switching to Explore keeps the profile available for later.
+
 ## Outfits
 
-Select pieces directly, or choose **Suggest outfit**. For three layers, pin a tee and the gray hoodie, choose **All 3 layers**, and suggest again to cycle jackets. Pins override the layering menu. Mix layers occasionally includes headwear. **Color pairings** finds owned pieces close to six palettes inspired by Sanzo Wada. The optional skin swatch controls a lightness preference. **Save look** keeps the combination in Outfits.
+Select pieces directly, or choose **Suggest outfit**. For three layers, pin a tee and the gray hoodie, choose **All 3 layers**, and suggest again to cycle jackets. Pins override the layering menu. Mix layers occasionally includes headwear. **Save look** keeps the combination in Outfits.
+
+Open **Wada palettes** to search by color name or palette number and filter by size. Choosing a palette replaces pins and builds a look in Explore. The studio compares the reference swatches with the colors you own and flags loose matches. A new suggestion returns to searching all palettes.
+
+Fold ranks candidates using up to 25 points for color harmony, 20 for layering, 10 for proportions, 10 for rotation and 5 for footwear. Personal adds up to 30 for palette preferences. Recency, pins and the layering menu also affect which outfits compete. Fit hints rely on descriptive words such as “boxy” or “slim” in the catalog. Each mode keeps separate suggestion history in your browser.
+
+### Palette data
+
+The library includes the 348 numbered combinations of Sanzo Wada’s [A Dictionary of Color Combinations](https://en.seigensha.com/books/978-4-86152-247-5/). These comprise 120 pairs, 120 trios and 108 quartets. Fold uses digital approximations of 159 colors from [Matt DesLauriers’ dataset](https://github.com/mattdesl/dictionary-of-colour-combinations), based on work by Dain M. Blodorn Kim. See the [MIT license](WADA-LICENSE.md). Printed colors may differ.
+
+The seasonal settings are Fold’s own approximations informed by the [12-season framework](https://theconceptwardrobe.com/colour-analysis-comprehensive-guides/complete-seasonal-guides), [Japanese 16 types](https://www.lapis234.com/16type-personal-color/), [Korean training examples](https://www.kmaa.or.kr/main/qexa/down/Personal_Color_Consultant_Level_2.pdf#page=29) and [expanded seasonal labels](https://stylewithdc.com/blogs/blog/the-16-season-color-analysis-system-i-use).
 
 ## Shopping
 
-Choose **Upload item** to review a product photo and try it with your clothes. The potential piece stays pinned for repeat suggestions. Use **Bought it** to move it into the closet. **Save & try** adds an illustrated shopping idea based on missing colors and matching owned pieces. Ideas come from a small curated list. Fold does not check store inventory, prices or physical fit.
+Choose **Upload item** to review a product photo and try it with your clothes. The potential piece stays pinned for repeat suggestions. Use **Bought it** to move it into the closet. **Save & try** adds an illustrated shopping idea based on missing colors and matching owned pieces. The shopping report flags similar colors in the same category and counts close matches with owned pieces. Core looks combine the candidate with a top, bottoms and shoes, skipping redundant slots. A one-piece replaces the top and bottoms. Counts use the first 600 combinations at most and show a plus sign when more exist. Personal also checks profile compatibility. Ideas come from a small curated list. Fold does not check store inventory, prices or physical fit.
 
 ## Storage
 

@@ -36,15 +36,6 @@ function garment(item,stretch=false){
  return '<svg class="garment" viewBox="'+box+'" preserveAspectRatio="'+(stretch?'none':'xMidYMid meet')+'"><defs><clipPath id="'+id+'"><path d="'+path+'"/></clipPath></defs><g '+(n===8723?'transform="translate(0 500) rotate(-90)"':'')+' clip-path="url(#'+id+')"><image width="'+w+'" height="'+h+'" preserveAspectRatio="none" href="'+esc(item.src)+'"/></g></svg>'
 }
 
-// Selected digital approximations from https://colors.xiaoxiaodong.ai/en/world/wada
-const pairs=[
- [16,'Red & pale blue','#82241f','#a7d4e4'],
- [29,'Olive & soft blue','#84875e','#97acc8'],
- [11,'Ivory & mineral gray','#ebd3a2','#a2b0ad'],
- [28,'Rust & indigo','#762c19','#051230'],
- [35,'Taupe & carmine','#b59392','#a62c37'],
- [5,'Green & deep blue','#437742','#064f6e']
-]
 const labs=new Map()
 function lab(hex){
  if(labs.has(hex))return labs.get(hex)
@@ -57,22 +48,6 @@ function lab(hex){
 function distance(x,y){
  const [l,a,b]=lab(x),[L,A,B]=lab(y)
  return Math.hypot(l-L,1.6*(a-A),1.6*(b-B))
-}
-function nearFace(piece){
- if(!piece||!db.skin||db.contrast==='off')return [0,'']
- const delta=Math.abs(lab(piece.color)[0]-lab(db.skin)[0])
- const goal={soft:.08,balanced:.25,strong:.44}[db.contrast]??.25
- const label=delta<.16?'Soft':delta<.35?'Medium':'Strong'
- return [1.5*Math.max(0,1-Math.abs(delta-goal)/.32),label+' contrast with your skin swatch.']
-}
-function closestPair(top,bottom){
- if(!top||!bottom)return [0,'']
- let best=Infinity,number
- for(const [n,,a,b] of pairs){
-  const cost=Math.min(distance(top.color,a)+distance(bottom.color,b),distance(top.color,b)+distance(bottom.color,a))
-  if(cost<best){best=cost;number=n}
- }
- return [Math.max(0,1.8-4.5*best),best<.29?'Close to Wada #'+number+'. ':'']
 }
 function hue(hex){
  let [r,g,b]=hex.slice(1).match(/../g).map(v=>parseInt(v,16)),m=Math.max(r,g,b),d=m-Math.min(r,g,b)
@@ -123,9 +98,7 @@ function match(arr){
   if(distance(echo.color,shoe.color)<.13){score+=.65;reason+=' The '+shoe.name+' is close in tone to the '+echo.name.toLowerCase()+'.'}
   else if(lab(shoe.color)[0]>.8)reason+=' The light shoes brighten the base.'
  }
- const [contrast,why]=nearFace(top),[bonus,source]=closestPair(top,bottom)
- const fav=ha!==null&&db.pref&&((ha<80||ha>320)?'warm':'cool')===db.pref
- return [score+bonus+contrast+(fav?1:0),title[0].toUpperCase()+title.slice(1)+' · '+source+reason+' '+why]
+ return [score,title[0].toUpperCase()+title.slice(1)+' · '+reason]
 }
 const types=['Tops','Midlayers','Jackets','Bottoms','Shoes','Hats','One-piece','Accessories']
 const singular=['Top','Midlayer','Jacket','Bottoms','Shoes','Hat','One-piece','Accessory']
@@ -142,7 +115,7 @@ function concept(x){
  const path=pants?'M29 6H71L79 129H55L50 50 45 129H21Z':tee?'M36 7Q50 18 64 7L84 14 99 38 82 48 75 37V92H25V37L18 48 1 38 16 14Z':'M35 7Q50 17 65 7L84 16 99 86 84 90 73 43V92H27V43L16 90 1 86 16 16Z'
  return '<svg class="garment" viewBox="0 0 100 '+(pants?135:100)+'"><path fill="'+x.color+'" stroke="#0002" d="'+path+'"/><path fill="none" stroke="#0003" stroke-width="1.6" d="'+(pants?'M29 13H71M50 13V50M40 13L28 27M60 13L72 27':'M35 8Q50 27 65 8M28 88H72'+(x.type==='Jackets'?'M50 18V92':''))+'"/></svg>'
 }
-function stackScore(a){
+function stackScore(a,target){
  let [score,why]=match(a)
  const upper=a.filter(isUpper).sort((x,y)=>rank(x)-rank(y))
  for(let j=1;j<upper.length;j++){
@@ -151,16 +124,29 @@ function stackScore(a){
   score+=Math.min(gap,.32)*2
   if(j===upper.length-1)why+=' '+(gap>.22?'The '+x.name.toLowerCase()+' stands out against the '+y.name.toLowerCase()+'.':'The '+x.name.toLowerCase()+' and '+y.name.toLowerCase()+' keep the layers close in value.')
  }
- return [score,why]
+ const [bonus,note]=personalScore(a)
+ const [shape,shapeNote]=shapeScore(a),[layers,layerNote]=layerScore(a)
+ const fit=paletteFit(a,target)
+ const shoe=a.find(x=>x.type==='Shoes')
+ const echo=shoe?Math.min(.32,...a.filter(x=>x!==shoe).map(x=>distance(x.color,shoe.color))):.16
+ // Up to 30 points for personal fit, 25 for color harmony, 20 for layering,
+ // 10 for proportions, 5 for footwear. The remaining 10 come from rotation.
+ const harmony=.78*Math.max(0,1-fit.cost/.23)+.22*Math.min(1,score/5)
+ const points=7.5*bonus+25*harmony+20*layers+10*shape+5*(1-echo/.32)
+ return [points,why+note+shapeNote+layerNote]
 }
 const planTypes={Single:['Tops'],Midlayer:['Tops','Midlayers'],Jacket:['Tops','Jackets'],Three:['Tops','Midlayers','Jackets']}
-function suggestSet(pool,pinned,plan,recent,active){
+function suggestSet(pool,pinned,plan,recent,active,target){
  const group=t=>pool.filter(x=>x.type===t)
- const use=id=>recent.filter(a=>a.includes(id)).length
+ const seen=new Map()
+ for(const ids of recent.slice(0,60))for(const id of ids)seen.set(id,(seen.get(id)||0)+1)
+ const use=id=>seen.get(id)||0
  const locked=t=>pinned.find(x=>x.type===t)
  const least=list=>{
   const n=Math.min(...list.map(x=>use(x.id)))
-  return list.filter(x=>use(x.id)===n)
+  // Give harmony a choice while keeping neglected pieces in rotation.
+  const limit=list.length<=4?0:1
+  return list.filter(x=>use(x.id)<=n+limit)
  }
  let roles=planTypes[plan]
  if(!roles){
@@ -177,17 +163,19 @@ function suggestSet(pool,pinned,plan,recent,active){
   let list=group(t)
   if(locked(t))list=[locked(t)]
   else if(t==='Tops'&&slots.has('Midlayers')&&list.some(x=>/tee|t-shirt/i.test(x.name)))list=list.filter(x=>/tee|t-shirt/i.test(x.name))
-  if(list.length)choices.push(least(list))
+  if(list.length)choices.push(target?list:least(list))
  }
  let best=-Infinity,look=[]
  const visit=a=>{
   const ids=a.map(x=>x.id)
-  let score=stackScore(a)[0]+Math.random()*.45
-  for(const x of a)if(!pinned.includes(x)){
-   if(active.includes(x))score-=1.3
-   for(const [i,prev] of recent.slice(0,5).entries())if(prev.includes(x.id))score-=1.3/(i+1)
+  let score=target?-500*paletteFit(a,target).cost:stackScore(a)[0]+Math.random()*.6
+  let repeats=0
+  if(!target)for(const x of a)if(!pinned.includes(x)){
+   repeats+=.45*use(x.id)+Number(active.includes(x))
+   for(const [i,prev] of recent.slice(0,5).entries())if(prev.includes(x.id))repeats+=1/(i+1)
   }
-  if(recent.slice(0,18).some(r=>r.length===ids.length&&ids.every(id=>r.includes(id))))score-=10
+  if(!target)score+=10/(1+repeats/Math.max(1,a.length-pinned.length))
+  if(!target&&recent.slice(0,18).some(r=>r.length===ids.length&&ids.every(id=>r.includes(id))))score-=35
   if(score>best){best=score;look=a}
  }
  const size=choices.reduce((p,c)=>p*c.length,1)
@@ -206,11 +194,11 @@ function recommendations(owned,wanted){
   const novelty=Math.min(.35,...same.map(x=>distance(x.color,idea.color)))
   if(novelty<.085)continue
   const options=owned.filter(x=>idea.type==='Bottoms'?isUpper(x):x.type==='Bottoms')
-   .map(x=>({x,s:match([idea,x])[0]})).sort((a,b)=>b.s-a.s)
+   .map(x=>({x,s:stackScore([idea,x])[0]})).sort((a,b)=>b.s-a.s)
   if(!options.length)continue
-  const best=options.filter(z=>z.s>=4)
+  const best=options.filter(z=>paletteFit([idea,z.x]).cost<closeMatch)
   const matches=(best.length?best:options).slice(0,3).map(z=>z.x)
-  suggestions.push({...idea,matches,score:novelty*5+options[0].s+best.length*.14})
+  suggestions.push({...idea,matches,score:novelty*25+options[0].s+best.length*.7})
  }
  const picked=[]
  for(const x of suggestions.sort((a,b)=>b.score-a.score))if(!picked.some(y=>y.type===x.type))picked.push(x)

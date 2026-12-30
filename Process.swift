@@ -41,6 +41,50 @@ func neighbors(_ query:CGImage)->[[String:Any]]{
  return ranks.sorted{$0.1<$1.1}.prefix(6).map{["id":$0.0,"distance":$0.1]}
 }
 guard args.count==4,let cg=thumbnail(args[1],1800) else {exit(1)}
+// Portrait requests never enter the garment pipeline or create an output image.
+func portrait(_ cg:CGImage) throws -> [String:Any] {
+ let faces=VNDetectFaceLandmarksRequest()
+ try VNImageRequestHandler(cgImage:cg).perform([faces])
+ guard let found=faces.results, found.count==1 else {
+  return ["error":"Use a photo of just one person, facing the camera in even daylight."]
+ }
+ let face=found[0], box=face.boundingBox
+ guard box.width*CGFloat(cg.width)>100, let marks=face.landmarks,
+       let left=marks.leftEye, let right=marks.rightEye else {
+  return ["error":"Try a closer photo with both eyes visible."]
+ }
+ let space=CGColorSpace(name:CGColorSpace.sRGB)!
+ let img=CIImage(cgImage:cg)
+ // Vision and Core Image both use a lower-left origin.
+ func sample(_ x:CGFloat,_ y:CGFloat,_ w:CGFloat,_ h:CGFloat,_ q:Double)->String {
+  let area=CGRect(x:(box.minX+(x-w/2)*box.width)*CGFloat(cg.width),
+                  y:(box.minY+(y-h/2)*box.height)*CGFloat(cg.height),
+                  width:w*box.width*CGFloat(cg.width),height:h*box.height*CGFloat(cg.height)).integral.intersection(img.extent)
+  if area.isEmpty{return ""}
+  let stride=Int(area.width)*4
+  var pixels=[UInt8](repeating:0,count:stride*Int(area.height))
+  context.render(img,toBitmap:&pixels,rowBytes:stride,bounds:area,format:.RGBA8,colorSpace:space)
+  var channels=[[UInt8]](repeating:[],count:3)
+  for i in 0..<(pixels.count/4) {
+   for k in 0...2 {channels[k].append(pixels[i*4+k])}
+  }
+  return "#"+channels.map{String(format:"%02x",$0.sorted()[Int(Double($0.count-1)*q)])}.joined()
+ }
+ func center(_ eye:VNFaceLandmarkRegion2D)->CGPoint {
+  let a=eye.normalizedPoints
+  return CGPoint(x:a.map{$0.x}.reduce(0,+)/CGFloat(a.count),y:a.map{$0.y}.reduce(0,+)/CGFloat(a.count))
+ }
+ let eyes=[center(left),center(right)]
+ let cheeks=eyes.map{sample($0.x,$0.y-0.16,0.115,0.085,0.5)}
+ let shadows=eyes.map{sample($0.x,$0.y,0.16,0.08,0.14)}
+ if (cheeks+shadows).contains("") {return ["error":"Keep your entire face inside the frame."]}
+ return ["cheeks":cheeks,"eyes":shadows]
+}
+if args[3]=="portrait" {
+ let result=try portrait(cg)
+ print(String(data:try JSONSerialization.data(withJSONObject:result),encoding:.utf8)!)
+ exit(0)
+}
 var output=CIImage(cgImage:cg)
 let handler=VNImageRequestHandler(cgImage:cg)
 var info=[String:Any]()

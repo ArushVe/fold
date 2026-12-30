@@ -10,7 +10,7 @@ for(const [type,name,count] of [
   db.items.push({type,id,name:id,color:['#30435c','#eef0e4','#515d6c','#bcc9d4'][i%4]})
  }
 }
-eval(fs.readFileSync('display.js','utf8')+`
+eval(['wada.js','display.js','colors.js'].map(f=>fs.readFileSync(f,'utf8')).join('\n')+`
 const owned=db.items.map(migrate),by=id=>owned.find(x=>x.id===id)
 let recent=[],a=[]
 for(let i=0;i<48;i++){
@@ -49,5 +49,39 @@ assert.equal(upload('photo_from_store.png','#2066cc',['sweatshirt']).name,'blue_
 assert.equal(upload('IMG_20231105_110022.jpg','#111111',['jacket']).name,'black_jacket')
 assert.equal(upload('photo.png','#111111',['jacket'],'Wrangler').brand,'Wrangler')
 assert.equal(importDetails('IMG_1234.jpg','#111111',{neighbors:[{id:'jacket0',distance:0.1}]},owned).fields.name,'black_jacket')
-console.log('Pass',jackets)
+assert.equal(wadaColors.length,159)
+assert.deepEqual([2,3,4].map(n=>book.filter(p=>p.colors.length===n).length),[120,120,108])
+for(const p of book){
+ assert(p.colors.every(hex=>/^#[a-f0-9]{6}$/i.test(hex)))
+ const exact=p.colors.map(color=>({color}))
+ assert.equal(paletteFit(exact,p).cost,0)
+ assert.equal(paletteFit(exact).cost,0)
+}
+for(const [system,names] of Object.entries(systems)){
+ for(const name of names)assert.equal(nearestSeason(seasons[name],system),name)
+}
+const estimate=portraitEstimate({cheeks:['#b47560','#b47560'],eyes:['#352524','#352524']})
+assert.equal(estimate.skin,'#b47560')
+assert(estimate.values.every(v=>Number.isFinite(v)&&v>=0&&v<=100))
+const outfit=[by('tee0'),by('jeans2'),by('shoe1')]
+db.mode='explore'
+const baseline=stackScore(outfit)
+const scores=[]
+for(const name of ['True Summer','True Autumn']){
+ db.profile={name,values:seasons[name],skin:'#987654',useContrast:true}
+ db.mode='explore'
+ assert.deepEqual(stackScore(outfit),baseline)
+ assert(!shoppingReport(ideas[0],owned).includes(name))
+ db.mode='personal'
+ assert(stackScore(outfit)[1].includes(name))
+ scores.push(stackScore(outfit)[0])
+ assert(shoppingReport(ideas[0],owned).includes(name))
+}
+assert.notEqual(scores[0],scores[1])
+assert.equal(completeLooks(ideas[0],[]),'')
+const target=book[347]
+const selected=suggestSet(owned,[],'Jacket',[],[],target)
+assert.equal(selected.length,4)
+assert.equal(paletteFit(selected,target).palette.id,348)
+console.log('Passed wardrobe, import, season, shopping and 348 palette tests')
 `)

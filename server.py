@@ -22,7 +22,7 @@ class App(BaseHTTPRequestHandler):
         if self.headers.get("Host")!=host:return self.send_error(403)
         if self.path=="/state":return self.reply(state.read_bytes() if state.exists() else b"{}")
         path=self.path[1:] or "index.html"
-        if path not in ("index.html","style.css","app.js","display.js") and not re.fullmatch("Wardrobe/[a-f0-9]{32}[.]png",path):return self.send_error(404)
+        if path not in ("index.html","style.css","app.js","display.js","wada.js","colors.js","profile.js") and not re.fullmatch("Wardrobe/[a-f0-9]{32}[.]png",path):return self.send_error(404)
         if not Path(path).is_file():return self.send_error(404)
         self.reply(Path(path).read_bytes(),mimetypes.guess_type(path)[0])
     def do_POST(self):
@@ -36,7 +36,7 @@ class App(BaseHTTPRequestHandler):
             with tempfile.NamedTemporaryFile(dir=folder,delete=False) as f:f.write(body)
             os.replace(f.name,state)
             return self.reply(b'{}')
-        if self.path not in ('/cut','/original'):return self.send_error(404)
+        if self.path not in ('/cut','/original','/portrait'):return self.send_error(404)
         output=folder/(uuid.uuid4().hex+'.png')
         with tempfile.NamedTemporaryFile() as f:
             f.write(body)
@@ -45,7 +45,7 @@ class App(BaseHTTPRequestHandler):
                 info=json.loads(subprocess.check_output(["./processor",f.name,str(output),self.path[1:]],timeout=90))
             except (subprocess.SubprocessError,OSError,ValueError):
                 return self.send_error(422)
-        info['src']=str(output)
+        if self.path!='/portrait':info['src']=str(output)
         self.reply(json.dumps(info).encode())
 try:
     server=ThreadingHTTPServer(('127.0.0.1',8791),App)
