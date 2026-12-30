@@ -56,6 +56,7 @@ function hue(hex){
 }
 function colorTitle(hex){
  const [l,a,b]=lab(hex),h=hue(hex)
+ if(hex==='#b8afa2')return 'stone'
  if(hex==='#525465')return 'dark blue'
  if(hex==='#515d6c')return 'blue-gray'
  if(hex==='#bcc9d4')return 'light blue'

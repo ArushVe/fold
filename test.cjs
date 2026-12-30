@@ -83,5 +83,29 @@ const target=book[347]
 const selected=suggestSet(owned,[],'Jacket',[],[],target)
 assert.equal(selected.length,4)
 assert.equal(paletteFit(selected,target).palette.id,348)
+const profileA={...estimate,values:seasons['Light Summer'],quality:1}
+const profileB={...estimate,values:seasons['Dark Autumn'],quality:.1}
+const combined=combinePortraits([profileA,profileB],'Classic 12')
+assert.equal(combined.name,'Light Summer')
+assert.notEqual(combined.secondary,combined.name)
+assert.equal(combined.confidence,'Low')
+assert.equal(combinePortraits([],'Classic 12'),null)
+assert.equal(combinePortraits([profileA,profileA,profileA],'Classic 12').confidence,'High')
+const tempProfile={name:'Light Summer',values:profileA.values,secondary:'Dark Autumn'}
+const shade='#592314'
+assert.equal(affinity(shade,tempProfile),.7*seasonAffinity(shade,profileA)+.3*seasonAffinity(shade,profileB))
+const uneven=portraitEstimate({cheeks:['#775641','#d4b9a9'],eyes:['#332111','#322019'],faceWidth:115})
+assert(uneven.quality<estimate.quality)
+assert(uneven.flags.includes('Small face'))
+const tinted=portraitEstimate({cheeks:['#b45422','#b45422'],eyes:['#38211a','#38211a']})
+assert(tinted.flags.includes('Possible color cast'))
+assert.match(portraitGuidance(tinted),/daylight/)
+const clean={...estimate,quality:1,flags:[]}
+assert.match(portraitGuidance(clean),/One photo/)
+assert.equal(combinePortraits([clean],'Classic 12').name,nearestSeason(clean.values,'Classic 12'))
+assert.equal(combinePortraits([profileA,profileA,profileA,{...profileB,quality:1}],'Classic 12').name,'Light Summer')
+const newTop={id:'new',type:'Tops',name:'Test shirt',color:'#9b5249'}
+const trialLook=suggestSet([...owned,newTop],[newTop],'Three',[],[])
+assert(trialLook.includes(newTop)&&trialLook.filter(x=>x!==newTop).every(x=>owned.includes(x)))
 console.log('Passed wardrobe, import, season, shopping and 348 palette tests')
 `)

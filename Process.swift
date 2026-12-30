@@ -46,7 +46,7 @@ func portrait(_ cg:CGImage) throws -> [String:Any] {
  let faces=VNDetectFaceLandmarksRequest()
  try VNImageRequestHandler(cgImage:cg).perform([faces])
  guard let found=faces.results, found.count==1 else {
-  return ["error":"Use a photo of just one person, facing the camera in even daylight."]
+  return ["error":(faces.results?.count ?? 0)>1 ? "Multiple faces. Use a solo portrait." : "No clear face. Try a front-facing photo."]
  }
  let face=found[0], box=face.boundingBox
  guard box.width*CGFloat(cg.width)>100, let marks=face.landmarks,
@@ -78,7 +78,32 @@ func portrait(_ cg:CGImage) throws -> [String:Any] {
  let cheeks=eyes.map{sample($0.x,$0.y-0.16,0.115,0.085,0.5)}
  let shadows=eyes.map{sample($0.x,$0.y,0.16,0.08,0.14)}
  if (cheeks+shadows).contains("") {return ["error":"Keep your entire face inside the frame."]}
- return ["cheeks":cheeks,"eyes":shadows]
+ // A small crop for in-browser draping. No preview file goes into the catalog.
+ let rect=CGRect(x:(box.midX-box.width*0.80)*CGFloat(cg.width),
+                 y:(box.midY-box.height*0.72)*CGFloat(cg.height),
+                 width:box.width*1.60*CGFloat(cg.width),height:box.height*1.68*CGFloat(cg.height)).intersection(img.extent)
+ let crop=img.cropped(to:rect).transformed(by:CGAffineTransform(translationX:-rect.minX,y:-rect.minY))
+ let scale=min(1,480/rect.width)
+ let preview=context.jpegRepresentation(of:crop.transformed(by:CGAffineTransform(scaleX:scale,y:scale)),colorSpace:space,options:[:])
+ // Estimate the incident color from bright, near-neutral pixels outside the face.
+ let small=img.transformed(by:CGAffineTransform(scaleX:96/img.extent.width,y:96/img.extent.height))
+ var pixels=[UInt8](repeating:0,count:96*96*4)
+ context.render(small,toBitmap:&pixels,rowBytes:96*4,bounds:CGRect(x:0,y:0,width:96,height:96),format:.RGBA8,colorSpace:space)
+ var refs=[[Int]]()
+ for i in 0..<(96*96) {
+  let rgb=(0...2).map{Int(pixels[4*i+$0])}
+  let lo=rgb.min()!, hi=rgb.max()!
+  if lo>154 && hi<251 && hi-lo<32 {refs.append(rgb)}
+ }
+ var neutral=[Int]()
+ if refs.count>90 {
+  for c in 0...2 { neutral.append(refs.map{$0[c]}.sorted()[refs.count/2]) }
+ }
+ let high=eyes.map{sample($0.x,$0.y,0.16,0.08,0.86)}
+ return ["cheeks":cheeks,"eyes":shadows,"high":high,"neutral":neutral,
+  "faceWidth":Int(box.width*CGFloat(cg.width)),"yaw":face.yaw?.doubleValue ?? 0,
+  "preview":preview?.base64EncodedString() ?? ""]
+
 }
 if args[3]=="portrait" {
  let result=try portrait(cg)

@@ -25,19 +25,81 @@ function nearestSeason(values,system){
  return systems[system].map(name=>({name,cost:seasons[name].reduce((s,n,i)=>s+(n-values[i])**2,0)}))
  .sort((a,b)=>a.cost-b.cost)[0].name
 }
-function portraitEstimate({cheeks,eyes}){
- const skin='#'+[1,3,5].map(i=>Math.round(cheeks.reduce((s,c)=>s+parseInt(c.slice(i,i+2),16),0)/cheeks.length).toString(16).padStart(2,'0')).join('')
- const [l,a,b]=lab(skin)
- const contrast=clamp((l-eyes.reduce((s,c)=>s+lab(c)[0],0)/eyes.length)*190)
- // Relative yellow vs red is a rough warmth cue. Keep it close to neutral.
- const warmth=Math.min(78,Math.max(22,clamp(50+(b-a)*680)))
- const chroma=clamp(30+contrast*.43)
- const values=[warmth,clamp(68-contrast*.46),chroma,contrast,clamp(23+contrast*.64)]
- const warn=l<.32||l>.92||distance(...cheeks)>.105||contrast<8
- return {skin,values,warn}
+const channels=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16))
+const toHex=rgb=>'#'+rgb.map(x=>Math.max(0,Math.min(255,Math.round(x))).toString(16).padStart(2,'0')).join('')
+const mean=a=>a.reduce((s,n)=>s+n,0)/a.length
+function portraitEstimate({cheeks,eyes,high=cheeks,neutral=[],faceWidth=300,yaw=0}){
+ // Use a conservative gray-world adjustment only when near-neutral highlights exist.
+ const ref=neutral.length===3?neutral:[1,1,1]
+ const gains=ref.map(v=>Math.max(.93,Math.min(1.07,(mean(ref)/v)**.7)))
+ const correct=c=>toHex(channels(c).map((v,i)=>v*gains[i]))
+ const patches=cheeks.map(correct)
+ const labs=patches.map(lab)
+ const [l,a,b]=[0,1,2].map(i=>mean(labs.map(row=>row[i])))
+ const skin=toHex([0,1,2].map(i=>mean(patches.map(c=>channels(c)[i]))))
+ // OKLab values scale together with exposure. Use relative differences.
+ const ratio=(x,y)=>Math.max(0,1-lab(correct(x))[0]/Math.max(.05,lab(correct(y))[0]))
+ const depth=mean(eyes.map((c,i)=>ratio(c,cheeks[i])))
+ const edge=mean(eyes.map((c,i)=>ratio(c,high[i])))
+ const saturation=Math.hypot(a,b)/Math.max(.1,l)
+ const warmth=clamp(50+370*(b-a)/Math.max(.1,l))
+ const values=[warmth,clamp(85-92*depth),clamp(18+260*saturation),clamp(130*depth),clamp(15+106*edge)]
+ const flags=[]
+ let quality=1
+ function flag(reason,factor){flags.push(reason);quality*=factor}
+ if(faceWidth<180)flag('Small face',.66)
+ if(Math.abs(yaw)>.32)flag('Angled face',.72)
+ if(l<.32||l>.92||patches.some(c=>Math.max(...channels(c))>=250))flag('Exposure extremes',.45)
+ if(Math.abs(labs[0][0]-labs[1][0])>.10)flag('Uneven light',.55)
+ if(Math.hypot(...[1,2].map(k=>labs[0][k]/labs[0][0]-labs[1][k]/labs[1][0]))>.085)flag('Mixed color or obstruction',.4)
+ if(depth<.10||edge<.09)flag('Low eye detail',.45)
+ if(!neutral.length)flag('No neutral reference',.8)
+ // Extreme blue or orange light can overwhelm the small white balance correction.
+ if(b<-.004||saturation>.235)flag('Possible color cast',.35)
+ if(Math.abs(ratio(eyes[0],cheeks[0])-ratio(eyes[1],cheeks[1]))>.2)flag('Eye shadows differ',.65)
+ return {skin,values,flags,quality,warn:flags.length>0}
+}
+function combinePortraits(rows,system){
+ if(!rows.length)return null
+ // Reduce the leverage of isolated readings without favoring a particular season.
+ const weightedMedian=i=>{
+  const sorted=[...rows].sort((x,y)=>x.values[i]-y.values[i])
+  let remaining=rows.reduce((s,x)=>s+x.quality,0)/2
+  for(const r of sorted)if((remaining-=r.quality)<=0)return r.values[i]
+  return sorted.at(-1).values[i]
+ }
+ const center=rows[0].values.map((_,i)=>weightedMedian(i))
+ const weights=rows.map(x=>{
+  const delta=Math.hypot(...x.values.map((v,i)=>v-center[i]))
+  return x.quality*(rows.length<4?1:Math.min(1,35/Math.max(1,delta)))
+ })
+ const total=weights.reduce((a,b)=>a+b,0)
+ const weighted=fn=>rows.reduce((s,x,i)=>s+weights[i]*fn(x),0)/total
+ const values=rows[0].values.map((_,i)=>clamp(weighted(x=>x.values[i])))
+ const skin=toHex([0,1,2].map(i=>weighted(x=>channels(x.skin)[i])))
+ const ranked=systems[system].map(name=>({name,d:Math.hypot(...seasons[name].map((n,i)=>n-values[i]))})).sort((a,b)=>a.d-b.d)
+ const name=ranked[0].name,secondary=ranked[1]?.name||''
+ const votes=rows.filter(x=>nearestSeason(x.values,system)===name).length
+ const gap=secondary?ranked[1].d-ranked[0].d:0
+ // Evidence strength, not a probability of a correct season.
+ const score=clamp(100*Math.min(1,total/3)*(.60*votes/rows.length+.40*Math.min(1,gap/20)))
+ return {name,secondary,values,skin,votes,score,confidence:score>=75?'High':score>=45?'Moderate':'Low'}
+}
+function portraitGuidance(row){
+ const has=x=>row.flags.includes(x)
+ if(has('Possible color cast')||has('Mixed color or obstruction'))return 'Try daylight away from colored lights, with both cheeks clear. Check the two palettes below before saving.'
+ if(has('Small face')||has('Angled face'))return 'Move closer and look straight into the lens. Keep both eyes and cheeks in frame.'
+ if(row.quality<.8)return 'Turn toward soft daylight so both sides of your face are evenly lit.'
+ return 'This is a starting estimate. Compare the drapes below. One photo cannot measure consistency across lighting.'
 }
 function personal(){return db.mode==='personal'&&db.profile}
 function affinity(hex,p){
+ const base=seasonAffinity(hex,p)
+ if(!p.secondary||!seasons[p.secondary])return base
+ const other=seasonAffinity(hex,{values:seasons[p.secondary]})
+ return .7*base+.3*other
+}
+function seasonAffinity(hex,p){
  const [l,a,b]=lab(hex),c=Math.hypot(a,b),sat=Math.min(100,c*510)
  const [warm,light,chroma,,clear]=p.values
  const temp=clamp(50+55*(b+.25*a)/Math.max(.035,c))
@@ -61,7 +123,7 @@ function personalScore(arr){
   const actual=Math.abs(lab(top.color)[0]-lab(p.skin)[0])
   fit=.78*fit+.22*Math.max(0,1-Math.abs(actual-p.values[3]*.005)*2)
  }
- return [fit*4,' '+p.name+' · '+(fit>.7?'Close to your preferences':fit>.48?'A partial palette match':'Outside your usual palette')+', weighted toward the '+top.name.toLowerCase()+'.']
+ return [fit*4,' '+p.name+(p.secondary?' + '+p.secondary:'')+' · '+(fit>.7?'Close to your preferences':fit>.48?'A partial palette match':'Outside your usual palette')+', weighted toward the '+top.name.toLowerCase()+'.']
 }
 
 const book=Array.from({length:348},(_,i)=>({id:i+1,indices:[],colors:[],names:[]}))
@@ -114,7 +176,7 @@ function shoppingReport(x,owned){
   if(list.length&&!conflict(x,list[0]))groups.push({type,count:list.filter(compatible).length,total:list.length})
  }
  const p=personal()
- const summary=p?(affinity(x.color,p)>.64?'Close to ':'A departure from ')+p.name+'. ':''
+ const summary=p?(affinity(x.color,p)>.64?'Close to ':'A departure from ')+p.name+(p.secondary?' + '+p.secondary:'')+'. ':''
  return summary+completeLooks(x,owned)+(duplicate?'Similar color to '+duplicate.name+'. ':'New color for this category. ')+groups.map(g=>g.count+'/'+g.total+' '+g.type.toLowerCase()).join(' · ')
 }
 

@@ -53,3 +53,39 @@ aside{max-height:calc(100vh - 24px);overflow:auto}
 .report{font-size:13px}
 #result{font-size:13px;margin-bottom:0}
 @media(max-width:760px){nav{gap:2px}nav button{padding:10px 8px}main:has(#profile:not([hidden])) aside{order:2}.panel{padding:14px}#profile .line{flex-wrap:wrap}#profile .line label{min-width:130px}}
+main:not(.outfits){display:block;max-width:1300px}
+.analysisGrid,.split{display:grid;grid-template-columns:1.2fr 1fr;gap:24px;align-items:start}
+.analysisGrid .panel{padding:24px}
+.analysisGrid>*{min-width:0}
+#profile>p{max-width:670px}
+#profile #summary:not(:empty){padding:18px;background:#eef3ea;border-radius:14px;margin-bottom:12px}
+#summary p{margin:6px 0 10px;font-size:14px}
+.sample{display:flex;align-items:center;gap:10px;padding:12px 0;font-size:13px;border-bottom:1px solid var(--line)}
+.sample div{flex:1;overflow-wrap:anywhere}
+.sample span{max-width:33%}
+.drapeGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.cloth{padding:10% 10% 22%;position:relative;border-radius:16px;margin:9px 0}
+.cloth img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:45% 45% 48% 48%}
+.chips{display:flex;gap:3px}
+.chips button{padding:0;flex:1;height:26px;border-radius:5px}
+#profile .drapeGrid input{margin:6px 0}
+.closet #grid,.shopping #grid{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
+#tray:not(:empty){background:#eef3ea;margin:0 0 18px;border-radius:12px;padding:8px 16px;font-size:14px;position:sticky;top:4px;z-index:1}
+#tray .line>div{flex:none}
+.compareList{max-height:245px;overflow:auto}
+.split small{display:block}
+.split .thumb{width:72px;height:72px}
+.split>div:first-child .thumb{width:115px;height:115px}
+.board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;background:#f4f2ec;border-radius:18px;padding:20px;margin:20px 0 36px}
+.board .thumb{width:100%;height:auto;aspect-ratio:1;padding:6%;background:none;position:relative}
+.board .thumb>*{position:absolute;inset:5%;width:90%;height:90%}
+.board>div{text-align:center}
+.board>p{grid-column:1/-1}
+.outfits #grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:820px){.analysisGrid,.split{grid-template-columns:1fr}.analysisGrid{gap:0}.closet #grid,.shopping #grid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}#tray .line{flex-wrap:wrap}#tray button{padding:7px}#tray:not(:empty){font-size:12px}nav{flex-wrap:wrap}header{flex-wrap:wrap}.analysisGrid .panel{padding:15px}}
+@media(min-width:821px) and (min-height:680px){.analysisGrid>.panel{position:sticky;top:10px;max-height:calc(100vh - 30px);overflow:auto}}
+.photoActions{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:10px}
+#observations{max-height:330px;overflow:auto}
+.camera{background:#152b26;border-radius:16px;overflow:hidden}
+.camera video{width:100%;max-height:50vh;display:block;transform:scaleX(-1)}
+#cameraStatus{font-size:14px}
