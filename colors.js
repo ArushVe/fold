@@ -87,10 +87,10 @@ function combinePortraits(rows,system){
 }
 function portraitGuidance(row){
  const has=x=>row.flags.includes(x)
- if(has('Possible color cast')||has('Mixed color or obstruction'))return 'Try daylight away from colored lights, with both cheeks clear. Check the two palettes below before saving.'
+ if(has('Possible color cast')||has('Mixed color or obstruction'))return 'Try daylight away from colored lights, with both cheeks clear.'
  if(has('Small face')||has('Angled face'))return 'Move closer and look straight into the lens. Keep both eyes and cheeks in frame.'
  if(row.quality<.8)return 'Turn toward soft daylight so both sides of your face are evenly lit.'
- return 'This is a starting estimate. Compare the drapes below. One photo cannot measure consistency across lighting.'
+ return 'This is a starting estimate. Review the suggested colors before saving. One photo cannot measure consistency across lighting.'
 }
 function personal(){return db.mode==='personal'&&db.profile}
 function affinity(hex,p){

@@ -67,11 +67,8 @@ function renderProfile(){
  <p>Face a window in soft daylight, without filters, sunglasses or a hat. You can also compare up to 50 photos of yourself.</p>
  <input hidden type="file" multiple id="portrait" accept="image/*,.heic,.heif">
  <div class="photoActions"><button class="primary" id="camera">Take a selfie</button><button id="analyze">Upload photos</button></div> <button id="discard" hidden>Clear photos</button>
- <p id="result" aria-live="polite">Processed on this Mac. Previews stay in memory until you leave this page. Only profile preferences and an optional skin swatch are saved.</p>
- <div id="summary"></div><div id="observations"></div></div>
- <div class="panel" id="drapes" hidden><h2>Virtual draping</h2><p>Compare the same portrait against two colors. Try shades from either season or choose your own.</p>
- <label>Portrait<select id="faceChoice"></select></label><div class="drapeGrid"></div>
- <small>Lighting in the original photo stays unchanged.</small></div></div>
+ <p id="result" aria-live="polite">Processed on this Mac. Individual results stay in memory until you leave this page. Only profile preferences and an optional skin swatch are saved.</p>
+ <div id="summary"></div><div id="observations"></div></div></div>
  <div class="panel"><h2>Your palette</h2>
  <label>Palette system<select id="system">${Object.keys(systems).map(s=>'<option>'+s+'</option>').join('')}</select></label>
  <div class="line"><label>Primary<select id="season"></select></label><label>Secondary<select id="second"></select></label></div>
@@ -81,7 +78,7 @@ function renderProfile(){
  <label><input type="checkbox" id="useSkin"> Compare my skin swatch with the outer layer</label><input type="color" aria-label="Skin swatch" id="swatch">
  <div class="line"><button id="forget">Clear profile</button><button class="primary" id="apply">Save & use Personal</button></div></div></div>`
  const system=$('#system'),season=$('#season'),second=$('#second'),swatch=$('#swatch'),use=$('#useSkin')
- const camera=$('#camera'),result=$('#result'),trigger=$('#analyze'),picker=$('#portrait'),faces=$('#faceChoice')
+ const camera=$('#camera'),result=$('#result'),trigger=$('#analyze'),picker=$('#portrait')
  let rows=[]
  const examples=[['#eebad9','#fb856e'],['#263859','#bcdcf0'],['#b67483','#ff2584'],['#919396','#151619'],['#769a97','#15bdbb']]
  const ranges=scales.map((_,i)=>$('#range'+i))
@@ -103,26 +100,6 @@ function renderProfile(){
   $('#preview').innerHTML=ribbon(colorsFor({values:values(),secondary:second.value}))
   swatch.hidden=!use.checked
  }
- function updateFace(){
-  const row=rows[Number(faces.value)]
-  if(row?.preview)root.querySelectorAll('.cloth img').forEach(img=>img.src='data:image/jpeg;base64,'+row.preview)
- }
- function drape(){
-  if(!faces.options.length)return
-  const grid=$('.drapeGrid')
-  grid.innerHTML=[season.value,second.value||season.value].map((name,i)=>{
-   const options=colorsFor({values:seasons[name]})
-   const hex=options[i%options.length]
-   return '<div><b>'+name+'</b><div class="cloth" style="background:'+hex+'"><img alt="Portrait for color comparison"></div><div class="chips">'+options.map(c=>'<button aria-label="Try '+c+'" style="background:'+c+'" data-color="'+c+'"></button>').join('')+'</div><input aria-label="Custom drape '+(i+1)+'" type="color" value="'+hex+'"></div>'
-  }).join('')
-  for(const div of grid.children){
-   const color=div.querySelector('input')
-   color.oninput=()=>div.querySelector('.cloth').style.background=color.value
-   div.querySelector('.chips').onclick=e=>{if(e.target.dataset.color){color.value=e.target.dataset.color;color.oninput()}}
-  }
-  updateFace()
- }
- faces.onchange=updateFace
  function set(v){ranges.forEach((r,i)=>r.value=v[i]);preview()}
  function seconds(value){
   second.innerHTML='<option value="">None</option>'+systems[system.value].filter(n=>n!==season.value).map(n=>'<option>'+n+'</option>').join('')
@@ -132,7 +109,7 @@ function renderProfile(){
   season.innerHTML=systems[system.value].map(s=>'<option value="'+s+'">'+(s==='Deep Summer'?'Deep Summer / Dark Summer':s==='Neutral Autumn'?'Neutral Autumn / Fall':s)+'</option>').join('')
   if(name)season.value=name
   seconds(other)
-  set(seasons[season.value]);drape()
+  set(seasons[season.value])
  }
  populate(saved?.name,saved?.secondary)
  if(saved)set(saved.values)
@@ -162,11 +139,11 @@ function renderProfile(){
   if(rows.length&&system.value!=='Custom')summarize()
   else populate(nearestSeason(values(),system.value))
  }
- season.onchange=()=>{seconds(second.value);set(seasons[season.value]);drape()}
- second.onchange=()=>{preview();drape()}
+ season.onchange=()=>{seconds(second.value);set(seasons[season.value])}
+ second.onchange=preview
  ranges.forEach(r=>r.oninput=preview)
  use.onchange=preview
- $('#estimate').onclick=()=>{season.value=nearestSeason(values(),system.value);seconds(second.value);preview();drape();toast('Closest season · '+season.value)}
+ $('#estimate').onclick=()=>{season.value=nearestSeason(values(),system.value);seconds(second.value);preview();toast('Closest season · '+season.value)}
  trigger.onclick=()=>picker.click()
  $('#discard').onclick=renderProfile
  camera.onclick=()=>openSelfie(analyze,result)
@@ -177,7 +154,6 @@ function renderProfile(){
   if(files.length>50)return alert('Choose up to 50 photos at a time.')
   rows=[];camera.disabled=trigger.disabled=true;$('#apply').disabled=true
   $('#discard').hidden=false;$('#summary').replaceChildren();$('#observations').replaceChildren()
-  $('#drapes').hidden=true;$('.drapeGrid').replaceChildren();faces.replaceChildren()
   const seen=new Set()
   for(const file of files){
    result.textContent='Checking '+(rows.length+1)+' of '+files.length+' portraits…'
@@ -187,19 +163,17 @@ function renderProfile(){
     if(data.error)rows.push({file:file.name,error:data.error})
     else {
      const estimate=portraitEstimate(data)
-     const duplicate=seen.has(data.preview)
-     if(duplicate)estimate.flags.push('Duplicate photo')
-     rows.push({...estimate,include:!duplicate,file:file.name,preview:data.preview})
-     seen.add(data.preview)
+     const key=JSON.stringify([data.cheeks,data.eyes,data.high,data.neutral,data.faceWidth,data.yaw])
+     const duplicate=seen.has(key)
+     if(duplicate)estimate.flags.push('Duplicate measurements')
+     rows.push({...estimate,include:!duplicate,file:file.name})
+     seen.add(key)
     }
    }catch{rows.push({file:file.name,error:'Could not read photo. Try JPEG, PNG or HEIC under 40 MB.'})}
    if(!root.contains(result))return
   }
   if(system.value==='Custom')system.value='Classic 12'
-  const previews=rows.map((r,i)=>({...r,i})).filter(r=>r.preview).sort((a,b)=>b.quality-a.quality)
-  faces.innerHTML=previews.map(r=>'<option value="'+r.i+'">'+esc(r.file)+'</option>').join('')
-  $('#drapes').hidden=!previews.length
-  result.textContent='Local estimate · '+previews.length+' of '+files.length+' analyzed. Previews clear when you leave this page.'
+  result.textContent='Local estimate · '+rows.filter(r=>!r.error).length+' of '+files.length+' analyzed. Individual results clear when you leave this page.'
   camera.disabled=trigger.disabled=false;$('#apply').disabled=false;summarize()
  }
  $('#forget').onclick=()=>{

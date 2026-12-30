@@ -75,11 +75,11 @@ Face a window in soft daylight. Keep both eyes and cheeks visible and avoid filt
 - **Take a selfie** opens a live preview after you grant camera access. Click **Capture selfie** to analyze one frame. The camera stops on capture, cancellation or when the tab goes into the background. Fold never requests microphone access.
 - **Upload photos** accepts an existing portrait if you prefer to skip the camera or your browser blocks access.
 
-A single photo gets a quality check and retake guidance. Use **Virtual draping** to compare two shades around the same portrait. Choose different swatches or pick custom colors.
+A single photo gets a quality check and retake guidance. Review the suggested palette and adjust it before saving.
 
 ### Compare several photos
 
-Upload up to 50 portraits of the same person in one batch. Fold checks each photo for a single face, shows quality warnings and excludes identical previews by default. Uncheck a result to see how the combined estimate changes.
+Upload up to 50 portraits of the same person in one batch. Fold checks each photo for a single face, shows quality warnings and excludes photos with identical measurements by default. Uncheck a result to see how the combined estimate changes.
 
 Fold compares cheek and eye lightness and uses near-neutral highlights to estimate a color correction. It reduces the weight of small faces, angled poses, uneven lighting and possible color casts. With four or more included photos, it also reduces the influence of outliers. Confidence reflects image quality, agreement and the gap between the closest seasons. It cannot establish your true season or guarantee accuracy across lighting conditions.
 
@@ -91,7 +91,7 @@ A secondary season contributes 30% of the seasonal color preference. Choose **No
 
 ## Privacy and storage
 
-- Portrait analysis uses temporary files on your Mac. Fold clears in-memory previews and individual results when you leave Color analysis or click **Clear photos**. The saved profile contains preferences and an optional skin swatch. **Clear profile** removes those settings.
+- Portrait analysis uses temporary files on your Mac. Fold clears individual results when you leave Color analysis or click **Clear photos**. The saved profile contains preferences and an optional skin swatch. **Clear profile** removes those settings.
 - Clothing imports are stored separately. Back up the entire `Wardrobe/` directory, including `catalog.json` and processed PNGs. Skipping an import or removing a garment can leave processed files on disk. Keep your originals separately.
 - Git ignores `Wardrobe/` and the compiled `processor`. Keep personal images outside the source tree. Your Mac’s folder sync settings may still apply.
 

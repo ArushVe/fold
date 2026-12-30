@@ -78,13 +78,6 @@ func portrait(_ cg:CGImage) throws -> [String:Any] {
  let cheeks=eyes.map{sample($0.x,$0.y-0.16,0.115,0.085,0.5)}
  let shadows=eyes.map{sample($0.x,$0.y,0.16,0.08,0.14)}
  if (cheeks+shadows).contains("") {return ["error":"Keep your entire face inside the frame."]}
- // A small crop for in-browser draping. No preview file goes into the catalog.
- let rect=CGRect(x:(box.midX-box.width*0.80)*CGFloat(cg.width),
-                 y:(box.midY-box.height*0.72)*CGFloat(cg.height),
-                 width:box.width*1.60*CGFloat(cg.width),height:box.height*1.68*CGFloat(cg.height)).intersection(img.extent)
- let crop=img.cropped(to:rect).transformed(by:CGAffineTransform(translationX:-rect.minX,y:-rect.minY))
- let scale=min(1,480/rect.width)
- let preview=context.jpegRepresentation(of:crop.transformed(by:CGAffineTransform(scaleX:scale,y:scale)),colorSpace:space,options:[:])
  // Estimate the incident color from bright, near-neutral pixels outside the face.
  let small=img.transformed(by:CGAffineTransform(scaleX:96/img.extent.width,y:96/img.extent.height))
  var pixels=[UInt8](repeating:0,count:96*96*4)
@@ -101,8 +94,7 @@ func portrait(_ cg:CGImage) throws -> [String:Any] {
  }
  let high=eyes.map{sample($0.x,$0.y,0.16,0.08,0.86)}
  return ["cheeks":cheeks,"eyes":shadows,"high":high,"neutral":neutral,
-  "faceWidth":Int(box.width*CGFloat(cg.width)),"yaw":face.yaw?.doubleValue ?? 0,
-  "preview":preview?.base64EncodedString() ?? ""]
+  "faceWidth":Int(box.width*CGFloat(cg.width)),"yaw":face.yaw?.doubleValue ?? 0]
 
 }
 if args[3]=="portrait" {
