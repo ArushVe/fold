@@ -217,16 +217,16 @@ function recommendations(owned,wanted){
  return picked.slice(0,3)
 }
 const rules=[
- [/hoodie|sweatshirt|pullover|cardigan|sweater|fleece|jumper/,'Midlayers'],
+ [/hoodie|sweat[- ]?shirt|crewneck|quarter[- ]?zip|pullover|cardigan|sweater|fleece|jumper/,'Midlayers'],
  [/jacket|outerwear|coat|parka|blazer|windbreaker/,'Jackets'],
- [/jean|denim|trousers|pants|shorts|skirt|chino/,'Bottoms'],
+ [/jean|denim|trousers|pants|shorts|skirt|chino|jogger|leggings/,'Bottoms'],
  [/t.?shirt|tee\b|polo|blouse|shirt|tank.top/,'Tops'],
- [/shoe|sneaker|boot|footwear|sandal|trainer/,'Shoes'],
+ [/shoe|sneaker|boot|footwear|sandal|trainer|\b(?:samba|gazelle|spezial)\b/,'Shoes'],
  [/hat\b|baseball.cap|beanie|cap\b/,'Hats'],[/dress|jumpsuit/,'One-piece'],[/belt|scarf|handbag|sunglasses/,'Accessories']
 ]
 function infer(info,owned){
  const near=(info.neighbors||[]).map(n=>({...n,item:owned.find(x=>x.id===n.id)})).filter(n=>n.item)
- const label=(info.labels||[]).map(l=>rules.find(([re])=>re.test(l))?.[1]).find(Boolean)
+ const label=(info.labels||[]).map(l=>rules.find(([re])=>re.test(l.toLowerCase().replaceAll('_',' ')))?.[1]).find(Boolean)
  const first=near[0],scores={}
  for(const n of near.slice(0,4))scores[n.item.type]=(scores[n.item.type]||0)+Math.exp(-9*n.distance)
  const vote=Object.keys(scores).sort((a,b)=>scores[b]-scores[a])[0]
@@ -238,4 +238,36 @@ function infer(info,owned){
  const type=first?.distance<.42?first.item.type:hint||label||fallback||'Tops'
  const brand=['Wrangler','Nike','Adidas','Uniqlo','Puma','Zara','Patagonia','New Balance','Gap','Ralph Lauren','Carhartt','Champion','Reebok','Vans','Converse','The North Face','H&M','Lululemon'].find(b=>new RegExp('\\b'+b+'\\b','i').test(info.words))||(/levi.?s/i.test(info.words)?'Levi’s':'')
  return {type,brand,near:first?.item,uncertain:!label&&!(first?.distance<.45)}
+}
+
+// A structured filename is an explicit description. Ignore camera and screenshot IDs.
+function filenameDetails(filename){
+ const stem=filename.replace(/\.[^.]+$/,'')
+ const parts=stem.split('_').map(s=>/^(unknown|n-a|na|none|-)$/i.test(s.trim())?'':s.trim())
+ if(parts.length<3||/^(?:img|dscf?|pxl|mvimg|vid|photo|image|screenshot|screen[ _-]?shot|whatsapp)[ _-]+\d/i.test(stem)||/^\d{6,}_/.test(stem))return {}
+ const [brand,item,size,...extra]=parts
+ // Avoid treating arbitrary captions like photo_from_store as clothing metadata.
+ const commonSize=/\d|^(?:x*[sml]|[sml]t|small|medium|large|extra[- ](?:small|large)|one[- ]?size(?:[- ]fits[- ]all)?|os(?:fa|fm)?|free(?:[- ]size)?|uni(?:versal)?|[sml][- /][sml])$/i
+ if(size&&!commonSize.test(size)&&!rules.some(([re])=>re.test(item.toLowerCase())))return {}
+ return {brand:brand.replaceAll('-',' '),name:item.replaceAll('-',' '),size,misc:extra.join('_')}
+}
+
+const simpleNames={Tops:'tee',Midlayers:'sweatshirt',Jackets:'jacket',Bottoms:'jeans',Shoes:'shoes',Hats:'hat','One-piece':'dress',Accessories:'accessory'}
+function basicLabel(color,type,detail=''){
+ const words=detail.toLowerCase().replaceAll('_',' ')
+ const specific=words.match(/\b(hoodie|cardigan|sweater|pullover|polo|shorts|trousers|pants|skirt|chinos|coat|blazer|beanie|cap|boots|sneakers|sandals|jumpsuit|belt|scarf|handbag|sunglasses)\b/)?.[0]
+ const item=specific&&rules.some(([re,t])=>t===type&&re.test(specific))?specific:simpleNames[type]
+ return colorTitle(color).replace(/[ -]+/g,'_')+'_'+item
+}
+function importDetails(filename,color,info,owned){
+ const parsed=filenameDetails(filename)
+ const guess=infer(info,owned)
+ const item=parsed.name?.toLowerCase()||''
+ const category=rules.find(([re])=>re.test(item))?.[1]
+ const type=category||guess.type
+ const detail=(info.labels||[]).join(' ')
+ const auto=!parsed.name
+ const fields={type,color,name:parsed.name||basicLabel(color,type,detail),
+  brand:parsed.brand||guess.brand||'',size:parsed.size||'',misc:parsed.misc||''}
+ return {fields,guess:{...guess,type,auto,detail,uncertain:!category&&guess.uncertain,fromFile:!!parsed.brand}}
 }

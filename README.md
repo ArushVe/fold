@@ -17,7 +17,9 @@ Use `brand_item_size` or `brand_item_size_misc` for each filename. Keep the orig
 | `Levis_jeans_32x32_578-dark-wash.jpg` | Levi’s | Jeans | 32×32 | 578, dark wash |
 | `Adidas_Samba_10.5_cream.png` | Adidas | Samba | 10.5 | Cream |
 
-If you don't know the brand or size, use `unknown`, as in `unknown_hoodie_L_gray.jpg`. Fold displays the filename during review so you can copy details into the form. It doesn't automatically fill fields from the filename, so existing camera filenames work too.
+Fold fills in **Brand**, **Name**, **Size** and **Misc details** in both Closet and Shopping. Hyphens in a brand or item become spaces. Anything after the size stays together in Misc details. If a field is missing, use `unknown` or leave its position empty, as in `unknown_hoodie_L_gray.jpg` or `Uniqlo_tee__white.jpg`.
+
+**No need to rename camera photos.** For a file like `IMG_1234.HEIC`, Fold estimates the main color and garment category locally to suggest a name like `white_tee`, `blue_sweatshirt` or `black_jacket`. It can suggest a brand from readable text and leaves an unspecified size blank. These guesses can be wrong. Changing the color or category during import updates the automatic name until you type your own.
 
 ### 2. Run Fold
 
@@ -34,7 +36,7 @@ The launcher builds the Swift image processor, starts a local server and opens [
 ### 3. Upload your photos
 
 1. Open **Closet** and click **Add clothes**. Select one or more photos from your folder. Upload them here on your Mac, never to the public GitHub repository.
-2. Review each photo. Fold uses Apple Vision locally to separate the garment from its background, read labels and compare it with pieces you own. Check the suggested category, color and brand. Enter the name, size and any model details from your filename.
+2. Review each photo. Fold uses Apple Vision locally to separate the garment from its background, read labels and compare it with pieces you own. Check the suggested category, color and brand. Review the prefilled fields and correct anything you need to change.
 3. Click **Add & next** to continue through a batch or **Add piece** to finish. Use **•••** on a closet item to edit it later.
 
 Start with a top, bottoms and shoes, then click **Suggest outfit**. You can add the rest of your wardrobe over time.

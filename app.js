@@ -44,7 +44,7 @@ function go(n){
 }
 function card(x){
  return '<article>'+button(garment(x),'pick',x.id,picks.includes(x)?'selected':'')+
- button('•••','edit',x.id,'edit')+'<div class="name">'+dot(x.color)+esc(x.name)+'</div><small>'+esc([x.brand,x.model,x.size].filter(Boolean).join(' · ')||x.type)+'</small>'+
+ button('•••','edit',x.id,'edit')+'<div class="name">'+dot(x.color)+esc(x.name)+'</div><small>'+esc([x.brand,x.model,x.misc,x.size].filter(Boolean).join(' · ')||x.type)+'</small>'+
  (potential(x)?'<div class="actions">'+button('Try outfits','try',x.id)+button('Bought it','buy',x.id)+'</div>':'')+'</article>'
 }
 function render(){
@@ -55,7 +55,7 @@ function render(){
  $('#mode').textContent=db.originals?'Show studio images':'Show my photos'
  const items=page===2?db.wanted:db.items
  const q=$('#query').value.toLowerCase().trim()
- const shown=items.filter(x=>(filter==='All'||x.type===filter)&&[x.name,x.type,x.brand,x.model,x.size,x.store,colorTitle(x.color)].join(' ').toLowerCase().includes(q))
+ const shown=items.filter(x=>(filter==='All'||x.type===filter)&&[x.name,x.type,x.brand,x.model,x.misc,x.size,x.store,colorTitle(x.color)].join(' ').toLowerCase().includes(q))
  $('#count').textContent=page===1?db.looks.length+' saved':(shown.length===items.length?'':shown.length+' of ')+items.length+(page?' considering':' owned')
  $('#filters').innerHTML=['All',...types.filter(t=>items.some(x=>x.type===t))].map(t=>button(t,'filter',t,t===filter?'on':'')).join('')
  $('#browse').hidden=page===1||!items.length
@@ -158,17 +158,22 @@ async function next(){
  $('#close').hidden=true
  dialog.oncancel=e=>e.preventDefault()
  try{
-  const info=await post('cut',file),guess=infer(info,db.items)
-  const color=colorOf(await load(info.src))
+  const info=await post('cut',file)
+  const {fields,guess}=importDetails(file.name,colorOf(await load(info.src)),info,db.items)
   dialog.oncancel=null
-  edit({id:uid(),source:file.name,src:info.src,type:guess.type,color,brand:guess.brand},file,info.cut,guess)
+  edit({id:uid(),source:file.name,src:info.src,...fields},file,info.cut,guess)
  }catch(err){dialog.oncancel=null;console.error(err);alert('Could not import '+file.name+'. Try a smaller JPEG, PNG or HEIC.');next()}
 }
 function edit(x,file,cut,guess){
- modal(file?(shopping?'Potential purchase':'Add piece'):'Edit piece','<div class="review">'+garment(x)+'</div>'+(file&&cut?'<button id="original">Use original photo</button>':'')+'<form><label>Category<select id="type">'+types.map(t=>'<option>'+t+'</option>').join('')+'</select></label><label>Name (optional)<input id="name" maxlength="70" placeholder="Auto-name by category" value="'+esc(x.name)+'"></label><label>Brand (optional)'+(file&&x.brand?' · Check label guess':'')+'<input id="brand" maxlength="60" value="'+esc(x.brand)+'"></label><div class="line"><label>Model<input id="model" maxlength="45" value="'+esc(x.model)+'"></label><label>Size<input id="size" maxlength="30" value="'+esc(x.size)+'"></label><label>Store<input id="store" maxlength="35" value="'+esc(x.store)+'"></label></div><small>'+esc(x.source)+'</small><label>Main color<input type="color" id="color" value="'+x.color+'"></label><div class="line"><button type="button" id="skip">'+(file?'Skip':'Remove')+'</button><button class="primary">'+(file&&batch.length?'Add & next ('+batch.length+' left)':file?'Add piece':'Save changes')+'</button></div></form>')
+ modal(file?(shopping?'Potential purchase':'Add piece'):'Edit piece','<div class="review">'+garment(x)+'</div>'+(file&&cut?'<button id="original">Use original photo</button>':'')+'<form><label>Category<select id="type">'+types.map(t=>'<option>'+t+'</option>').join('')+'</select></label><label>Name (optional)<input id="name" maxlength="70" placeholder="Auto-name by color and category" value="'+esc(x.name)+'"></label><label>Brand (optional)'+(file&&x.brand?(guess.fromFile?' · From filename':' · Check label guess'):'')+'<input id="brand" maxlength="60" value="'+esc(x.brand)+'"></label><div class="line"><label>Model<input id="model" maxlength="45" value="'+esc(x.model)+'"></label><label>Size<input id="size" maxlength="30" value="'+esc(x.size)+'"></label><label>Store<input id="store" maxlength="35" value="'+esc(x.store)+'"></label></div><label>Misc details<input id="misc" maxlength="255" value="'+esc(x.misc)+'"></label><small>'+esc(x.source)+'</small><label>Main color<input type="color" id="color" value="'+x.color+'"></label><div class="line"><button type="button" id="skip">'+(file?'Skip':'Remove')+'</button><button class="primary">'+(file&&batch.length?'Add & next ('+batch.length+' left)':file?'Add piece':'Save changes')+'</button></div></form>')
  $('#type').value=x.type
- const read=()=>Object.assign(x,{name:$('#name').value.trim(),type:$('#type').value,brand:$('#brand').value.trim(),size:$('#size').value.trim(),model:$('#model').value.trim(),store:$('#store').value.trim(),color:$('#color').value})
- if($('#original'))$('#original').onclick=async()=>{read();try{let y=await post('original',file);x.src=y.src;x.color=colorOf(await load(y.src));edit(x,file,false,guess)}catch{alert('Could not load original.')}}
+ const autoLabel=()=>basicLabel($('#color').value,$('#type').value,guess?.detail)
+ if(file){
+  $('#name').oninput=()=>{guess.auto=!$('#name').value.trim()}
+  $('#type').onchange=$('#color').oninput=()=>{if(guess.auto)$('#name').value=autoLabel()}
+ }
+ const read=()=>Object.assign(x,{name:$('#name').value.trim(),type:$('#type').value,brand:$('#brand').value.trim(),misc:$('#misc').value.trim(),size:$('#size').value.trim(),model:$('#model').value.trim(),store:$('#store').value.trim(),color:$('#color').value})
+ if($('#original'))$('#original').onclick=async()=>{read();try{let y=await post('original',file);x.src=y.src;x.color=colorOf(await load(y.src));if(guess.auto)x.name=basicLabel(x.color,x.type,guess.detail);edit(x,file,false,guess)}catch{alert('Could not load original.')}}
  $('#skip').onclick=()=>{
   if(file)return next()
   if(!confirm('Remove this piece from your wardrobe and saved outfits? Its photo will remain on disk.'))return
@@ -183,7 +188,7 @@ function edit(x,file,cut,guess){
  }
  $('form').onsubmit=async e=>{
   e.preventDefault();read()
-  if(!x.name)x.name=colorTitle(x.color)+' '+singular[rank(x)].toLowerCase()
+  if(!x.name)x.name=autoLabel()
   if(file)db[shopping?'wanted':'items'].unshift(x)
   else{
    const y=find(x.id)
