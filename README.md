@@ -18,9 +18,9 @@ Once Fold is running, open any of its four pages in the same tab.
 
 | Page | What you can do |
 | --- | --- |
-| [Closet](http://127.0.0.1:8791/#closet) | Import, search, filter and edit your clothes. |
+| [Closet](http://127.0.0.1:8791/#closet) | Import photos, select a garment and search by style or category. |
 | [Outfits](http://127.0.0.1:8791/#outfits) | Pin pieces, rotate layers, explore 348 Wada palettes and save looks. |
-| [Shopping](http://127.0.0.1:8791/#shopping) | Compare a potential purchase with similar pieces and try it in outfits. |
+| [Shopping](http://127.0.0.1:8791/#shopping) | Compare a purchase with your closet and build looks around a favorite pairing. |
 | [Color analysis](http://127.0.0.1:8791/#analysis) | Take a selfie, upload portraits or choose a palette manually. |
 
 For a first outfit, add a top, bottoms and shoes in **Closet**, then open **Outfits** and click **Suggest outfit**. You can skip color analysis and use **Explore** right away.
@@ -40,6 +40,20 @@ To turn off this private route, run `/Applications/Tailscale.app/Contents/MacOS/
 1. Click **Add clothes**. Drag photos into the upload area or click **Choose photos**. Use JPEG, PNG or HEIC files up to 40 MB each.
 2. Review each photo. Fold uses Apple Vision to separate clothing from the background, read labels and find visually similar items you own. Check the category, color and suggested details.
 3. Click **Add & next** to continue through a batch or **Add piece** to finish. Use **•••** to edit a piece later.
+
+### Local garment recognition
+
+Fold uses Apple Vision and filenames by default. To add local recognition for 21 garment styles, install Python 3.12 and run this command once from the Fold directory.
+
+```sh
+./setup-fashion.sh
+```
+
+The installer downloads dependencies and a pinned [CLIP model and tokenizer](https://huggingface.co/Xenova/clip-vit-base-patch32), verifies the model files and prepares style prompts in `.env.vision/`. After setup, the model runs on your Mac, including for uploads from your iPhone. You can still select a style manually without installing the model.
+
+1. Upload a product photo, screenshot or fitting-room photo in **Closet** or **Shopping**.
+2. If the photo shows multiple pieces, choose **Select one garment**, drag around the entire piece and click **Analyze selection**.
+3. Review the top three photo matches when available. Check **Garment style**, **Category** and **Main color** before saving. Similar collars and closures can lead to mistakes, especially on rugby polos and snap pullovers. A structured filename takes priority over the photo guess.
 
 ### Optional filename format
 
@@ -62,7 +76,26 @@ Fold fills in **Brand**, **Name**, **Size** and **Misc details** in both Closet 
 
 Choose items on **Closet** and click **Style outfit**, or visit **Outfits** directly and click **Suggest outfit**. For three layers, pin a tee and a hoodie, choose **All 3 layers**, and suggest again to cycle jackets. Pins override the layering menu. Mix layers occasionally includes headwear. **Save look** keeps the combination in Outfits.
 
-Switch between **Mannequin** for an illustrated outfit and **Flat lay** for individual pieces. The mannequin uses your saved skin swatch or a sample tone. Click the swatch to save a custom tone locally. Saving a new skin swatch in Color analysis replaces that override. Fold preloads three studio sheets in the background. For supported outfits, the browser combines reusable AI-generated garment shapes with catalog colors. The base top, midlayer, jacket, denim and shoes are selected independently. For example, both Wrangler colors share a jacket shape that can go over a tee, a snap pullover or a hoodie. The 565 and 578 jeans use different representative cuts. Incomplete outfits and unsupported pieces use an illustration. No photo is sent to a generation service when you switch looks. Check Flat lay for prints, accessories and garment details. Fit and sizing can’t be inferred from the preview.
+### How layers work
+
+**Category** determines where a piece appears in Closet. **Garment style** helps Fold decide where it fits in an outfit.
+
+| Garment style | Closet category | How to wear it |
+| --- | --- | --- |
+| Rugby polo | Tops | On its own, over a tee or under a jacket |
+| Quarter-zip or pullover hoodie | Midlayers | Over a tee, with an optional jacket |
+| Zip-up hoodie or overshirt | Jackets | As the outer layer or under a heavier jacket |
+| Work jacket or bomber jacket | Jackets | Over a top or a top and midlayer |
+
+For example, choose a white tee, a burgundy rugby polo and a black work jacket in Closet. Click **Style outfit** to preview all three. Swap the rugby for a quarter-zip to keep the tee and jacket in place.
+
+### Outfit previews
+
+**Mannequin** uses your saved skin swatch or a sample tone. Click the swatch to save a custom tone locally. Saving a new skin swatch in Color analysis replaces that override.
+
+Fold preloads studio images and combines garment shapes with catalog colors in the browser. Manual selections and suggestions use the same renderer. Supported looks include distinct work, stand-collar and JWA jacket shapes, two denim cuts, caps and beanies. Neutral placeholders complete partial looks without adding pieces to your selection. Unsupported combinations use an illustration.
+
+**Flat lay** shows individual items and accessories. When your closet already has a compatible studio image, Fold can recolor it for a new piece. Choose **Show my photos** to check the actual garment. Previews approximate the cut and color and cannot predict fit or reproduce every print, fabric or logo.
 
 Open **Wada palettes** to search by color name or palette number and filter by size. Choosing a palette replaces pins and builds a look in Explore. The studio compares the reference swatches with the colors you own and flags loose matches. A new suggestion returns to searching all palettes.
 
@@ -72,7 +105,8 @@ Fold ranks candidates using up to 25 points for color harmony, 20 for layering, 
 
 1. Choose **Upload item** and **Save & compare**, or save an illustrated idea from **What to buy next**. Potential purchases stay separate from your closet.
 2. Compare the new piece with owned items in the same category, sorted by color similarity. The report flags similar colors and counts potential pairings.
-3. Click **Try outfits** to open Outfits with the item pinned. Click **Bought it** in Shopping to move it into your closet.
+3. Under **Try together**, choose a color-compatible piece you own. Fold pins both pieces and suggests the rest of the outfit.
+4. Click **Try outfits** to open Outfits with the item pinned. Click **Bought it** in Shopping to move it into your closet.
 
 Core outfit counts combine the candidate with a top, bottoms and shoes, skipping redundant slots. A one-piece replaces the top and bottoms. Fold checks up to 600 combinations and shows a plus sign if more exist. Personal also checks profile compatibility. Check availability, prices and physical fit separately.
 
@@ -80,7 +114,7 @@ Core outfit counts combine the candidate with a top, bottoms and shoes, skipping
 
 In **Shopping**, select a style under **Looking for** to compare up to three colors. Fold ranks 20 shades using Wada matches with your own pieces, color variety and your active Personal preferences. For a sweatshirt, the counts refer to matching bottoms. For jeans, they refer to tops and layers. **Save & compare** adds the idea to your shopping list so you can try outfits before buying.
 
-**Surprise me** favors familiar styles and avoids similar colors in the same category. A specific request can reuse a color from another style, such as a navy sweatshirt when you own a navy hoodie. Uncheck styles under **Styles for automatic suggestions** to hide them from Surprise me. Dress shirts are available only on request. Flannel and heather overshirts count as outer layers.
+**Surprise me** favors familiar styles and avoids similar colors in the same category. A specific request can reuse a color from another style, such as a navy sweatshirt when you own a navy hoodie. Uncheck styles under **Styles for automatic suggestions** to hide them from Surprise me. Dress shirts are available only on request. Flannel and heather overshirts can also sit under a jacket.
 
 ## Color analysis
 
@@ -111,7 +145,7 @@ A secondary season contributes 30% of the seasonal color preference. Choose **No
 
 - Portrait analysis uses temporary files on your Mac. Fold clears individual results when you leave Color analysis or click **Clear photos**. The saved profile contains preferences and an optional skin swatch. **Clear profile** removes those settings.
 - Clothing imports are stored separately. Back up the entire `Wardrobe/` directory, including `catalog.json` and processed PNGs. Skipping an import or removing a garment can leave processed files on disk. Keep your originals separately.
-- Git ignores `Wardrobe/` and the compiled `processor`. Keep personal images outside the source tree. Your Mac’s folder sync settings may still apply.
+- Git ignores `Wardrobe/`, the compiled `processor`, the model environment `.env.vision/` and the phone pairing file `.env.fold`. Keep personal images outside the source tree. Your Mac’s folder sync settings may still apply.
 
 ## Palette data and sources
 
@@ -121,11 +155,12 @@ The seasonal settings are Fold’s own approximations informed by the [12-season
 
 ## Tests
 
-Node.js 18 or newer is only needed for the tests. Run both from the repository root.
+Node.js 18 or newer is only needed for the tests. Run the suites from the repository root.
 
 ```sh
 node test.cjs
 node camera.test.cjs
+python3 test_phone.py
 ```
 
-The first suite uses a synthetic closet to test imports, layering, shopping, color analysis and all 348 palettes. The second simulates capture, cancellation, permission denial, late camera access and switching tabs. Neither requires personal photos or a live camera.
+The first suite uses a synthetic closet to test imports, layering, shopping, color analysis and all 348 palettes. The second simulates capture, cancellation, permission denial, late camera access and switching tabs. The Python suite checks private phone access and stale saves using a temporary server. These tests require no personal photos or live camera.

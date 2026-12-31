@@ -4,16 +4,21 @@ const centers=[304,767,1232,303,765,1231,303,765,1230]
 const studioSheets=['studio-0.png','studio-1.png','studio-2.png']
 const studioImages=new Map()
 function studioPlan(items){
- const [tee,mid,jacket,jeans,shoes,hat,one,accessory]=types.map(type=>items.find(x=>x.type===type))
- if(!tee||!jeans||!shoes||one||accessory||!/jeans/i.test(jeans.name)||hat&&!hat.studio)return null
- const shoe=/samba/i.test(shoes.name)?1:/gazelle/i.test(shoes.name)?2:/spezial/i.test(shoes.name)?0:-1
- const top=/rugby/i.test(tee.name)?5:/tee|t-shirt/i.test(tee.name)?2:-1
- const layer=!mid?top:/hoodie/i.test(mid.name)?4:/snap/i.test(mid.name)?3:-1
- const coat=!jacket?null:/olive|JW Anderson/i.test(jacket.name+' '+jacket.model)?1:
-  /navy/i.test(jacket.name)?8:/work|wrangler/i.test(jacket.name+' '+jacket.brand)?6:-1
+ const [selectedTop,mid,jacket,selectedBottom,shoes,hat,one,accessory]=outfitSlots(items)
+ if(one||![selectedTop,mid,jacket,selectedBottom,shoes,hat].some(Boolean))return null
+ if(selectedBottom&&kindOf(selectedBottom)!=='Jeans')return null
+ // Manual looks can be incomplete. Stand-ins belong only to the renderer,
+ // never to picks, outfit scoring, or saved looks.
+ const tee=selectedTop||{name:'Neutral tee',color:'#e6e4df'}
+ const jeans=selectedBottom||{name:'Neutral jeans',color:'#afaead'}
+ const missing=[!selectedTop&&'tee',!selectedBottom&&'jeans',!shoes&&'shoes'].filter(Boolean)
+ const shoe=!shoes?1:/samba/i.test(shoes.name)?1:/gazelle/i.test(shoes.name)?2:/spezial/i.test(shoes.name)?0:-1
+ const top={'Rugby polo':5,Tee:2}[kindOf(tee)]??-1
+ const layer=!mid?top:({'Rugby polo':5,'Overshirt':5,'Quarter-zip':3,'Zip-up hoodie':4,'Pullover hoodie':4}[kindOf(mid)]??-1)
+ const coat=jacket?({jwa:1,stand:8,wrangler:6}[jacketDesign(jacket)]??{'Bomber jacket':8,'Work jacket':6,Jacket:8}[kindOf(jacket)]??-1):null
  if([shoe,top,layer,coat].includes(-1))return null
  const denim=/565/.test(jeans.model)?1:0
- return {tee,mid,jacket,jeans,hat,top,layer,coat,denim,shoe}
+ return {tee,mid,jacket,jeans,hat,top,layer,coat,denim,shoe,missing,accessory}
 }
 function preloadStudio(){
  // Share in-flight requests with drawStudio. Failed sheets can retry on demand.
@@ -135,7 +140,23 @@ function putJacket(ctx,sheet,plan,tone){
  // Remove the opening and collar as a union, including a raised hood.
  outside.globalCompositeOperation='destination-out'
  outside.fill(new Path2D(openings[coat]))
- if(collars[layer])outside.fill(new Path2D(collars[layer]))
+ // The navy snap placket stands in front of the inner collar. Keep both
+ // flaps intact even when the hood extends above the shoulders.
+ if(collars[layer]){
+  outside.save()
+  if(coat===8){
+   outside.clip(new Path2D('M0 0H460V182L281 172L269 128L262 155L229 202L215 201L226 157L202 146L194 128L181 173L0 182Z'))
+  }
+  outside.fill(new Path2D(collars[layer]))
+  outside.restore()
+ }
+ if(coat===1){
+  outside.globalCompositeOperation='source-over'
+  outside.strokeStyle='#dedbc97a'
+  outside.lineWidth=1.5
+  outside.stroke(new Path2D('M301 462V467Q301 471 298 468M303 462L305 469L307 463L309 469L311 462M312 469L315 462L318 469'))
+  outside.globalCompositeOperation='destination-out'
+ }
  outside.fillRect(126,coat===1?503:coat===6?504:509,208,32)
  outside.fillRect(0,532,460,492)
  ctx.save()
@@ -146,7 +167,7 @@ function putJacket(ctx,sheet,plan,tone){
 }
 function addHem(ctx,plan){
  const {layer,tee}=plan
- if(layer===2||layer===5)return
+ if(layer===2||layer===5&&!plan.mid)return
  // The narrow exposed base layer sits between the ribbing and waistband.
  const y=layer===3?508:513
  const fabric=ctx.getImageData(127,y,206,11)
@@ -171,11 +192,29 @@ function studioShoes(ctx,sheet,index){
  }
 }
 function renderStudio(plan,tone,sheets,cap,print){
- const {layer,coat,mid,tee,jeans,denim,shoe,hat}=plan
+ const {layer,coat,mid,tee,jeans,denim,shoe}=plan
  const ctx=surface()
  const sheet=id=>sheets[Math.floor(id/3)]
  ctx.drawImage(sheet(layer),230-centers[layer],0)
  paintPiece(ctx,layer,mid||tee,tone)
+ if(kindOf(mid)==='Zip-up hoodie'||kindOf(mid)==='Overshirt'){
+  const zip=kindOf(mid)==='Zip-up hoodie'
+  ctx.save()
+  ctx.shadowColor='#0008';ctx.shadowBlur=3
+  ctx.fillStyle='#0004';ctx.fillRect(226,182,8,330)
+  ctx.shadowBlur=0
+  ctx.fillStyle='#fff3';ctx.fillRect(226,182,1,330)
+  if(zip){
+   ctx.fillStyle='#aca9a4';ctx.fillRect(229,182,2,330)
+   ctx.fillStyle='#d8d5ce'
+   for(let y=185;y<512;y+=3)ctx.fillRect(228,y,4,1)
+   ctx.fillRect(227,181,6,8);ctx.fillRect(229,188,3,11)
+  }else{
+   ctx.fillStyle='#dad5cb'
+   for(let y=204;y<500;y+=53){ctx.beginPath();ctx.arc(230,y,3,0,Math.PI*2);ctx.fill()}
+  }
+  ctx.restore()
+ }
  if(print)chestPrint(ctx,print,printArea(tee))
  addHem(ctx,plan)
  if(coat!==null)putJacket(ctx,sheet(coat),plan,tone)
@@ -205,9 +244,13 @@ function renderStudio(plan,tone,sheets,cap,print){
  ctx.putImageData(join,0,hem)
  ctx.drawImage(legs.canvas,0,620,460,404,0,620,460,404)
  if(cap){
-  const beanie=/beanie/i.test(hat.name)
-  if(beanie)ctx.drawImage(cap,638,684,583,530,182,0,96,80)
-  else ctx.drawImage(cap,hat.studio[1]%2*627+35,637,555,592,178,0,103,76)
+  // Leave space above the crown and keep the studio backdrop seamless.
+  const framed=surface(460,1042)
+  framed.drawImage(ctx.canvas,0,0,460,1,0,0,460,18)
+  framed.drawImage(ctx.canvas,0,18)
+  const offset=({1:-2,2:-2,4:-1})[coat??layer]||0
+  framed.drawImage(cap,175+offset,18,110,90)
+  return framed.canvas
  }
  return ctx.canvas
 }
@@ -222,7 +265,8 @@ async function drawStudio(root,items,tone){
   if(coat!==null)needed.add(Math.floor(coat/3))
   const [sheets,cap,print]=await Promise.all([
    Promise.all(studioSheets.map((src,i)=>needed.has(i)?studioAsset(src):null)),
-   hat&&studioAsset(hat.studio[0]),
+   hat&&studioAsset('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="330" height="270" viewBox="0 0 110 90">'+headwear(hat)+'</svg>')),
    layer===2&&printArea(tee)&&studioAsset(tee.studio[0]).catch(()=>null)
   ])
   if(!root.isConnected||root.preview!==request)return
@@ -230,7 +274,8 @@ async function drawStudio(root,items,tone){
   canvas.setAttribute('role','img')
   canvas.setAttribute('aria-label','Studio mannequin wearing '+items.map(x=>x.name).join(', '))
   root.replaceChildren(canvas)
-  root.closest('.fitting').querySelector('small').textContent='Studio preview · Approximate colors, cuts and prints. See Flat lay for details.'
+  const note=plan.missing.length?'Neutral placeholders for '+plan.missing.join(', ')+'.':'Approximate colors, cuts and prints.'
+  root.closest('.fitting').querySelector('small').textContent='Studio preview · '+note+(plan.accessory?' Accessories appear in Flat lay.':'')
  }catch(err){
   if(root.isConnected&&root.preview===request)root.innerHTML=mannequin(items,tone)
   console.warn('Studio preview unavailable',err)

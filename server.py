@@ -74,7 +74,14 @@ class App(BaseHTTPRequestHandler):
                 info=json.loads(subprocess.check_output(["./processor",f.name,str(output),self.path[1:]],timeout=90))
             except (subprocess.SubprocessError,OSError,ValueError):
                 return self.send_error(422)
-        if self.path!='/portrait':info['src']=str(output)
+        if self.path!='/portrait':
+            info['src']=str(output)
+            if Path('.env.vision/models/styles.npy').is_file():
+                try:
+                    info['styles']=json.loads(subprocess.check_output(
+                        ['.env.vision/bin/python','fashion.py',str(output)],timeout=20))
+                except (OSError,ValueError,subprocess.SubprocessError):
+                    print('Style model unavailable. Using local Vision labels.',file=sys.stderr)
         self.reply(json.dumps(info).encode())
 class PrivateApp(App):
     remote=True

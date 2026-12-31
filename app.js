@@ -63,8 +63,13 @@ function route(){go(Math.max(0,routes.indexOf(location.hash.slice(1))),false)}
 function compareItem(x){
  if(!x)return ''
  const same=db.items.filter(y=>y.type===x.type).sort((a,b)=>distance(x.color,a.color)-distance(x.color,b.color))
+ const partners=['Tops','Midlayers','Jackets','Bottoms','Shoes'].map(role=>
+  db.items.filter(y=>wearType(y)===role&&!conflict(x,y))
+   .map(y=>({y,cost:paletteFit([x,y]).cost})).filter(p=>p.cost<closeMatch)
+   .sort((a,b)=>a.cost-b.cost)[0]?.y).filter(Boolean)
+ const pairs=partners.map(y=>button(thumb(y)+esc(y.name),'pair',y.id)).join('')
  const detail=y=>'<div class="row">'+thumb(y)+'<div><b>'+esc(y.name)+'</b><small>'+dot(y.color)+' '+esc([colorTitle(y.color),y.brand,y.model,y.misc,y.size].filter(Boolean).join(' · '))+'</small></div></div>'
- return '<div class="panel split"><div><small>CONSIDERING</small>'+detail(x)+'<p>'+esc(shoppingReport(x,db.items))+'</p>'+button('Try outfits','try',x.id,'primary')+'</div><div><b>Owned '+x.type.toLowerCase()+' · '+same.length+'</b><small>Closest colors first</small><div class="compareList">'+(same.map(detail).join('')||'<p>No pieces in this category yet.</p>')+'</div></div></div>'
+ return '<div class="panel split"><div><small>CONSIDERING</small>'+detail(x)+(templateFor(x)&&!db.originals?'<small>Approximate studio shape · Show my photos for exact details</small>':'')+'<p>'+esc(shoppingReport(x,db.items))+'</p>'+button('Try outfits','try',x.id,'primary')+(pairs?'<h3>Try together</h3><div class="pairs">'+pairs+'</div>':'')+'</div><div><b>Owned '+x.type.toLowerCase()+' · '+same.length+'</b><small>Closest colors first</small><div class="compareList">'+(same.map(detail).join('')||'<p>No pieces in this category yet.</p>')+'</div></div></div>'
 }
 function card(x){
  return '<article>'+button(garment(x),'pick',x.id,picks.includes(x)?'selected':'')+
@@ -152,7 +157,7 @@ function render(){
  $('#mode').textContent=db.originals?'Show studio images':'Show my photos'
  const items=page===2?db.wanted:db.items
  const q=$('#query').value.toLowerCase().trim()
- const shown=items.filter(x=>(filter==='All'||x.type===filter)&&[x.name,x.type,x.brand,x.model,x.misc,x.size,x.store,colorTitle(x.color)].join(' ').toLowerCase().includes(q))
+ const shown=items.filter(x=>(filter==='All'||x.type===filter)&&[x.name,x.type,kindOf(x),x.brand,x.model,x.misc,x.size,x.store,colorTitle(x.color)].join(' ').toLowerCase().includes(q))
  $('#count').textContent=page===1?db.looks.length+' saved':(shown.length===items.length?'':shown.length+' of ')+items.length+(page?' considering':' owned')
  $('#filters').innerHTML=['All',...types.filter(t=>items.some(x=>x.type===t))].map(t=>button(t,'filter',t,t===filter?'on':'')).join('')
  $('#browse').hidden=page===1||!items.length
@@ -176,7 +181,7 @@ function studio(){
 
  picks.sort((a,b)=>rank(a)-rank(b))
  $('#notice').innerHTML=picks.some(potential)?'Includes potential items '+button('Use owned only','owned'):''
- $('#stage').innerHTML=picks.map(x=>'<div class="row">'+thumb(x)+'<div><small>'+(potential(x)?'Potential · ':'')+singular[rank(x)]+'</small><b>'+esc(x.name)+'</b></div>'+button(pins.has(x.id)?'Pinned':'Pin','pin',x.id,pins.has(x.id)?'on':'')+button('×','drop',x.id,'remove')+'</div>').join('')||'<p>Select clothes or suggest an outfit to start.</p>'
+ $('#stage').innerHTML=picks.map(x=>'<div class="row">'+thumb(x)+'<div><small>'+(potential(x)?'Potential · ':'')+(outfitSlots(picks)[0]===x?'Top':rank(x)===1&&!picks.some(y=>rank(y)===2)?'Outer layer':singular[rank(x)])+'</small><b>'+esc(x.name)+'</b></div>'+button(pins.has(x.id)?'Pinned':'Pin','pin',x.id,pins.has(x.id)?'on':'')+button('×','drop',x.id,'remove')+'</div>').join('')||'<p>Select clothes or suggest an outfit to start.</p>'
  $('#save').disabled=!picks.length
  const fit=paletteFit(picks,chosen)
  const sample=fit.palette&&picks.length>1?'<small>'+(chosen?'Chosen':'Nearest')+' Wada #'+fit.palette.id+(fit.cost>closeMatch?' · loose match':'')+'</small>'+ribbon(fit.palette.colors):''
@@ -202,7 +207,8 @@ function suggest(target){
  }else toast('Add clothes to your closet to get suggestions.')
  render()
 }
-function trial(x){
+function trial(x,partner){
+ if(partner){reset();pick(partner);pins.add(partner.id)}
  for(const y of picks)if(potential(y))drop(y)
  pick(x);pins.add(x.id);go(1);suggest()
 }
@@ -224,6 +230,7 @@ document.onclick=e=>{
  case 'open':reset();for(const k of db.looks[id].ids){const y=find(k);if(y){pick(y);if(potential(y))pins.add(k)}}break
  case 'delete':if(confirm('Delete this saved outfit?')){db.looks.splice(+id,1);persist()}break
  case 'owned':picks.filter(potential).forEach(drop);return suggest()
+ case 'pair':return trial(db.wanted.find(y=>y.id===comparing)||db.wanted[0],x)
  case 'try':return trial(x)
  case 'buy':pins.delete(id);db.wanted=db.wanted.filter(y=>y!==x);db.items.unshift(x);filter='All';persist();toast('Moved to your closet');break
  case 'idea':{
@@ -285,16 +292,84 @@ async function next(){
   edit({id:uid(),source:file.name,src:info.src,...fields},file,info.cut,guess)
  }catch(err){dialog.oncancel=null;console.error(err);alert('Could not import '+file.name+'. Try a smaller JPEG, PNG or HEIC.');next()}
 }
-function edit(x,file,cut,guess){
- modal(file?(shopping?'Potential purchase':'Add piece'):'Edit piece','<div class="review">'+garment(x)+'</div>'+(file&&cut?'<button id="original">Use original photo</button>':'')+'<form><label>Category<select id="type">'+types.map(t=>'<option>'+t+'</option>').join('')+'</select></label><label>Name (optional)<input id="name" maxlength="70" placeholder="Auto-name by color and category" value="'+esc(x.name)+'"></label><label>Brand (optional)'+(file&&x.brand?(guess.fromFile?' · From filename':' · Check label guess'):'')+'<input id="brand" maxlength="60" value="'+esc(x.brand)+'"></label><div class="line"><label>Model<input id="model" maxlength="45" value="'+esc(x.model)+'"></label><label>Size<input id="size" maxlength="30" value="'+esc(x.size)+'"></label><label>Store<input id="store" maxlength="35" value="'+esc(x.store)+'"></label></div><label>Misc details<input id="misc" maxlength="255" value="'+esc(x.misc)+'"></label><small>'+esc(x.source)+'</small><label>Main color<input type="color" id="color" value="'+x.color+'"></label><div class="line"><button type="button" id="skip">'+(file?'Skip':'Remove')+'</button><button class="primary">'+(file&&batch.length?'Add & next ('+batch.length+' left)':file?'Add piece':'Save changes')+'</button></div></form>')
- $('#type').value=x.type
- const autoLabel=()=>basicLabel($('#color').value,$('#type').value,guess?.detail)
- if(file){
-  $('#name').oninput=()=>{guess.auto=!$('#name').value.trim()}
-  $('#type').onchange=$('#color').oninput=()=>{if(guess.auto)$('#name').value=autoLabel()}
+// Analyze only the selected piece in a full-body photo or shop screenshot.
+// Reuse the import review so the user can check color and style before saving.
+async function focusGarment(x,file,cut,guess){
+ const photo=await load(x.src)
+ if(!dialog.open)return
+ modal('Select one garment','<p>Drag a box around the piece you want to try. Include its full outline.</p><canvas id="focusPhoto"></canvas><div class="line"><button id="backPhoto">Back</button><button class="primary" id="useArea" disabled>Analyze selection</button></div>')
+ const canvas=$('#focusPhoto'),ctx=canvas.getContext('2d'),apply=$('#useArea')
+ canvas.width=photo.naturalWidth;canvas.height=photo.naturalHeight
+ let start,box
+ function point(e){
+  const r=canvas.getBoundingClientRect()
+  return [Math.round(canvas.width*Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))),
+          Math.round(canvas.height*Math.max(0,Math.min(1,(e.clientY-r.top)/r.height)))]
  }
- const read=()=>Object.assign(x,{name:$('#name').value.trim(),type:$('#type').value,brand:$('#brand').value.trim(),misc:$('#misc').value.trim(),size:$('#size').value.trim(),model:$('#model').value.trim(),store:$('#store').value.trim(),color:$('#color').value})
- if($('#original'))$('#original').onclick=async()=>{read();try{let y=await post('original',file);x.src=y.src;x.color=colorOf(await load(y.src));if(guess.auto)x.name=basicLabel(x.color,x.type,guess.detail);edit(x,file,false,guess)}catch{alert('Could not load original.')}}
+ function draw(e){
+  if(!start)return
+  const [x,y]=point(e),[a,b]=start
+  box=[Math.min(a,x),Math.min(b,y),Math.abs(x-a),Math.abs(y-b)]
+  ctx.clearRect(0,0,canvas.width,canvas.height)
+  ctx.drawImage(photo,0,0)
+  ctx.fillStyle='#14252188';ctx.fillRect(0,0,canvas.width,canvas.height)
+  ctx.clearRect(...box)
+  ctx.drawImage(photo,...box,...box)
+  ctx.lineWidth=canvas.width/140;ctx.strokeStyle='#fff';ctx.strokeRect(...box)
+  apply.disabled=box[2]<32||box[3]<32
+ }
+ ctx.drawImage(photo,0,0)
+ canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);start=point(e);draw(e)}
+ canvas.onpointermove=draw
+ canvas.onpointerup=e=>{draw(e);start=null}
+ canvas.onpointercancel=()=>{start=null}
+ $('#backPhoto').onclick=()=>edit(x,file,cut,guess)
+ apply.onclick=async()=>{
+  const area=document.createElement('canvas')
+  area.width=box[2];area.height=box[3]
+  area.getContext('2d').drawImage(photo,...box,0,0,area.width,area.height)
+  apply.disabled=true;apply.textContent='Analyzing…';canvas.inert=true
+  $('#backPhoto').disabled=true
+  try{
+   const info=await post('cut',await new Promise(resolve=>area.toBlob(resolve)))
+   const color=colorOf(await load(info.src))
+   if(!apply.isConnected||!dialog.open)return
+   const result=importDetails(file.name,color,info,db.items)
+   const fields=result.fields
+   if(!guess.auto)fields.name=x.name
+   for(const key of ['brand','size','misc'])if(x[key])fields[key]=x[key]
+   edit({...x,kind:undefined,...fields,src:info.src},file,true,{...result.guess,auto:guess.auto})
+  }catch{
+   if(apply.isConnected&&dialog.open){edit(x,file,cut,guess);alert('Could not read this area. Try a wider selection.')}
+  }
+ }
+}
+function edit(x,file,cut,guess){
+ modal(file?(shopping?'Potential purchase':'Add piece'):'Edit piece','<div class="review"></div>'+(file&&cut?'<button id="original">Use original photo</button>':'')+'<form><label>Garment style<select id="kind"><option value="">Other</option>'+Object.keys(garmentKinds).map(k=>'<option>'+k+'</option>').join('')+'</select></label><label>Category<select id="type">'+types.map(t=>'<option>'+t+'</option>').join('')+'</select></label><label>Name (optional)<input id="name" maxlength="70" placeholder="Auto-name by color and category" value="'+esc(x.name)+'"></label><label>Brand (optional)'+(file&&x.brand?(guess.fromFile?' · From filename':' · Check label guess'):'')+'<input id="brand" maxlength="60" value="'+esc(x.brand)+'"></label><div class="line"><label>Model<input id="model" maxlength="45" value="'+esc(x.model)+'"></label><label>Size<input id="size" maxlength="30" value="'+esc(x.size)+'"></label><label>Store<input id="store" maxlength="35" value="'+esc(x.store)+'"></label></div><label>Misc details<input id="misc" maxlength="255" value="'+esc(x.misc)+'"></label><small>'+esc(x.source)+'</small><label>Main color<input type="color" id="color" value="'+x.color+'"></label><div class="line"><button type="button" id="skip">'+(file?'Skip':'Remove')+'</button><button class="primary">'+(file&&batch.length?'Add & next ('+batch.length+' left)':file?'Add piece':'Save changes')+'</button></div></form>')
+ $('#type').value=x.type
+ const kind=$('#kind'),category=$('#type'),color=$('#color'),name=$('#name')
+ kind.value=kindOf(x)
+ const autoLabel=()=>kind.value?styleLabel(color.value,kind.value):basicLabel(color.value,category.value,guess?.detail)
+ let auto=guess?.auto||x.name===autoLabel()||x.name===basicLabel(x.color,x.type)
+ name.oninput=()=>{auto=!name.value.trim()}
+ function preview(){
+  const item={...x,kind:kind.value,type:category.value,color:color.value}
+  const source='<img alt="Uploaded photo" src="'+esc(x.src)+'">'
+  const show=templateFor(item)&&!db.originals
+  $('.review').classList.toggle('dual',!!show)
+  $('.review').innerHTML=show?source+garment(item):item.src?source:garment(item)
+ }
+ function refresh(){if(auto)name.value=autoLabel();preview()}
+ kind.onchange=()=>{if(kind.value)category.value=garmentKinds[kind.value];refresh()}
+ category.onchange=()=>{if(garmentKinds[kind.value]!==category.value)kind.value='';refresh()}
+ color.oninput=refresh
+ preview()
+ const read=()=>Object.assign(x,{kind:kind.value,name:name.value.trim(),type:category.value,brand:$('#brand').value.trim(),misc:$('#misc').value.trim(),size:$('#size').value.trim(),model:$('#model').value.trim(),store:$('#store').value.trim(),color:color.value})
+ if(file){
+  $('.review').insertAdjacentHTML('afterend','<button id="focusItem">Select one garment</button> ')
+  $('#focusItem').onclick=()=>{read();guess.auto=auto;focusGarment(x,file,cut,guess).catch(()=>alert('Could not open photo.'))}
+ }
+ if($('#original'))$('#original').onclick=async()=>{read();try{let y=await post('original',file);x.src=y.src;x.color=colorOf(await load(y.src));guess.auto=auto;if(auto)x.name=x.kind?styleLabel(x.color,x.kind):basicLabel(x.color,x.type,guess.detail);edit(x,file,false,guess)}catch{alert('Could not load original.')}}
  $('#skip').onclick=()=>{
   if(file)return next()
   if(!confirm('Remove this piece from your wardrobe and saved outfits? Its photo will remain on disk.'))return
@@ -304,7 +379,7 @@ function edit(x,file,cut,guess){
   dialog.close();filter='All';persist();render()
  }
  if(file){
-  $('.review').insertAdjacentHTML('afterend','<p>'+(guess.uncertain?'Check the category. ':'')+(guess.near?'Closest in your closet · '+esc(guess.near.name):'Review the suggested details.')+'</p>')
+  $('.review').insertAdjacentHTML('afterend','<p>'+(guess.styles?.length?'Photo matches · '+esc(guess.styles.join(' / '))+'. Check the style and color. ':guess.uncertain?'Check the category. ':'')+(guess.near?'Closest in your closet · '+esc(guess.near.name):'Review the suggested details.')+'</p>')
   if(shopping&&!batch.length)$('form .primary').textContent='Save & compare'
  }
  $('form').onsubmit=async e=>{
@@ -329,6 +404,10 @@ async function init(){
  catalogVersion=r.headers.get('ETag')
  db=await r.json()
  db.items??=[];db.wanted??=[];db.looks??=[]
+ for(const x of all()){
+  if(x.kind===undefined&&kindOf(x)==='Zip-up hoodie'&&x.type==='Jackets'&&x.name===basicLabel(x.color,x.type))
+   x.name=styleLabel(x.color,'Zip-up hoodie')
+ }
  if(!db.shoppingVersion){
   all().forEach(migrate)
   for(const key of ['person','book','references','outfits'])delete db[key]

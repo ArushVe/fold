@@ -211,7 +211,7 @@ function browseBook(){
  list()
 }
 function uploads(){
- modal(shopping?'Upload potential items':'Add clothes','<div id="zone"><h2>Drop photos here</h2><p>One garment per image. Select several files to review them in order.</p><button class="primary" id="choose">Choose photos</button></div><p>JPEG, PNG or HEIC · Under 40 MB each</p><small>Optional filename format</small><p><code>brand_item_size_misc.jpg</code><br>Example · Uniqlo_tee_L_cream.jpg</p><small>Camera filenames work too. Fold suggests a name and category locally.</small>')
+ modal(shopping?'Upload potential items':'Add clothes','<div id="zone"><h2>Drop photos here</h2><p>Upload a product shot or try-on photo. You can select one garment during review.</p><button class="primary" id="choose">Choose photos</button></div><p>JPEG, PNG or HEIC · Under 40 MB each</p><small>Optional filename format</small><p><code>brand_item_size_misc.jpg</code><br>Example · Uniqlo_tee_L_cream.jpg</p><small>Camera filenames work too. Fold suggests a name and category locally.</small>')
  $('#choose').onclick=()=>$('#files').click()
  const zone=$('#zone')
  zone.ondragover=e=>{e.preventDefault();zone.classList.add('over')}

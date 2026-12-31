@@ -11,8 +11,32 @@ const neckline={
  8709:[137,38],8711:[116,47],8712:[132,46],8713:[135,41],8716:[117,28]
 }
 let viewIndex=0
+// Reuse a matching clean flat lay when available. Keep the source intact.
+function templateFor(item){
+ if(item.studio||!item.src)return
+ const kind=kindOf(item)
+ const shape={'Zip-up hoodie':'Pullover hoodie','Overshirt':'Work jacket','Bomber jacket':'Jacket'}[kind]||kind
+ if(!['Tee','Pullover hoodie','Work jacket','Quarter-zip','Jacket','Rugby polo','Jeans'].includes(shape))return
+ return db.items.find(y=>y.studio&&kindOf(y)===shape&&!/graphic|collared/i.test(y.name))
+}
+function studioFlat(item,ref,stretch){
+ const id='fabric'+(++viewIndex)
+ const photo=garment(ref,stretch).replace('class="garment"','width="100" height="100"')
+ const rgb=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)/255)
+ const [r,g,b]=rgb(ref.color),base=.25*r+.5*g+.25*b
+ const matrix=rgb(item.color).map(v=>{
+  const slope=Math.min(1.7,Math.max(.32,v/Math.max(.1,base)))
+  return [slope*.25,slope*.5,slope*.25,0,v-slope*base].join(' ')
+ }).join(' ')
+ const zip=kindOf(item)==='Zip-up hoodie'?'<path d="M50 18V92" stroke="#181818" stroke-width="1.3"/><path d="M50 18V92" stroke="#c8c5bc" stroke-width=".52" stroke-dasharray=".32 .15"/><rect x="49.35" y="18" width="1.3" height="3" rx=".4" fill="#bfbcb6"/>':''
+ return '<svg class="garment" aria-label="Approximate studio style" viewBox="0 0 100 100"><defs><filter id="'+id+'" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="'+matrix+' 0 0 0 1 0"/></filter></defs><g filter="url(#'+id+')">'+photo+'</g>'+zip+'</svg>'
+}
 function garment(item,stretch=false){
  if(!item.src)return concept(item)
+ if(!db.originals){
+  const ref=templateFor(item)
+  if(ref)return studioFlat(item,ref,stretch)
+ }
  if(item.studio&&!db.originals){
   const [src,i]=item.studio
   if(item.studio[2]==='footwear'){
@@ -104,14 +128,46 @@ function match(arr){
 }
 const types=['Tops','Midlayers','Jackets','Bottoms','Shoes','Hats','One-piece','Accessories']
 const singular=['Top','Midlayer','Jacket','Bottoms','Shoes','Hat','One-piece','Accessory']
-const rank=x=>types.indexOf(x.type)
-const visibleTop=a=>['Jackets','Midlayers','Tops','One-piece'].map(t=>a.find(x=>x.type===t)).find(Boolean)
+const garmentKinds={
+ 'Zip-up hoodie':'Jackets','Overshirt':'Jackets','Bomber jacket':'Jackets','Work jacket':'Jackets','Jacket':'Jackets',
+ 'Quarter-zip':'Midlayers','Pullover hoodie':'Midlayers','Sweatshirt':'Midlayers','Sweater':'Midlayers',
+ 'Rugby polo':'Tops','Tee':'Tops','Shirt':'Tops','Jeans':'Bottoms','Trousers':'Bottoms','Shorts':'Bottoms',
+ 'Skirt':'Bottoms','Dress':'One-piece','Sneakers':'Shoes','Cap':'Hats','Beanie':'Hats','Bag':'Accessories'
+}
+function kindOf(x){
+ if(!x)return ''
+ if(x.kind!==undefined)return x.kind
+ const words=[x.model,x.name].join(' ').toLowerCase().replace(/[_-]/g,' ')
+ if(/zip\s*(up|through)?\s*hood|hood.*zip/.test(words))return 'Zip-up hoodie'
+ if(/over\s*shirt|shacket|flannel shirt|heather shirt/.test(words))return 'Overshirt'
+ if(/rugby/.test(words))return 'Rugby polo'
+ if(/quarter\s*zip|snap pullover/.test(words))return 'Quarter-zip'
+ if(/hoodie/.test(words))return 'Pullover hoodie'
+ if(/bomber/.test(words))return 'Bomber jacket'
+ if(/t shirt/.test(words))return 'Tee'
+ return Object.keys(garmentKinds).find(k=>words.includes(k.toLowerCase()))||''
+}
+// Catalog sections stay stable. A light outer piece occupies the middle
+// slot when a shell is added and can finish the look on its own.
+const flexible=x=>['Zip-up hoodie','Overshirt','Rugby polo'].includes(kindOf(x))
+const wearType=x=>flexible(x)?'Midlayers':x.type
+function outfitSlots(items){
+ const slots=types.map(t=>items.find(x=>wearType(x)===t))
+ const rugby=items.find(x=>kindOf(x)==='Rugby polo')
+ if(rugby&&!slots[0]){
+  slots[0]=rugby
+  slots[1]=items.find(x=>x!==rugby&&wearType(x)==='Midlayers')
+ }
+ return slots
+}
+const rank=x=>types.indexOf(wearType(x))
+const visibleTop=a=>['Jackets','Midlayers','Tops','One-piece'].map(t=>a.find(x=>wearType(x)===t)).find(Boolean)
 const isUpper=x=>rank(x)<3
 function migrate(x){
  if(x.type==='Layers')x.type=/jacket|coat|shell|blazer/i.test(x.name+' '+(x.cutName||''))?'Jackets':'Midlayers'
  return x
 }
-const conflict=(x,y)=>x.type===y.type||([x.type,y.type].includes('One-piece')&&[x.type,y.type].some(t=>['Tops','Bottoms'].includes(t)))
+const conflict=(x,y)=>wearType(x)===wearType(y)||([x.type,y.type].includes('One-piece')&&[x.type,y.type].some(t=>['Tops','Bottoms'].includes(t)))
 function concept(x){
  const pants=x.type==='Bottoms',tee=x.type==='Tops'
  const path=pants?'M29 6H71L79 129H55L50 50 45 129H21Z':tee?'M36 7Q50 18 64 7L84 14 99 38 82 48 75 37V92H25V37L18 48 1 38 16 14Z':'M35 7Q50 17 65 7L84 16 99 86 84 90 73 43V92H27V43L16 90 1 86 16 16Z'
@@ -139,11 +195,11 @@ function stackScore(a,target){
 }
 const planTypes={Single:['Tops'],Midlayer:['Tops','Midlayers'],Jacket:['Tops','Jackets'],Three:['Tops','Midlayers','Jackets']}
 function suggestSet(pool,pinned,plan,recent,active,target){
- const group=t=>pool.filter(x=>x.type===t)
+ const group=t=>pool.filter(x=>wearType(x)===t)
  const seen=new Map()
  for(const ids of recent.slice(0,60))for(const id of ids)seen.set(id,(seen.get(id)||0)+1)
  const use=id=>seen.get(id)||0
- const locked=t=>pinned.find(x=>x.type===t)
+ const locked=t=>pinned.find(x=>wearType(x)===t)
  const least=list=>{
   const n=Math.min(...list.map(x=>use(x.id)))
   // Give harmony a choice while keeping neglected pieces in rotation.
@@ -155,20 +211,30 @@ function suggestSet(pool,pinned,plan,recent,active,target){
   const modes=['Three','Single','Jacket','Midlayer','Single','Three','Single','Jacket']
   roles=planTypes[modes[recent.length%8]]
  }
- const slots=new Set([...roles,'Bottoms','Shoes',...pinned.map(x=>x.type)])
+ const slots=new Set([...roles,'Bottoms','Shoes',...pinned.map(wearType)])
+ const pinnedMid=locked('Midlayers')
+ if(!locked('Tops')&&kindOf(pinnedMid)==='Rugby polo'&&!roles.includes('Midlayers'))slots.delete('Tops')
+ if(!locked('Jackets')&&pinnedMid?.type==='Jackets'&&roles===planTypes.Jacket)slots.delete('Jackets')
  if(plan==='Auto'&&recent.length%4===2)slots.add('Hats')
  if(plan==='Auto'&&recent.length%6===4)slots.add('Accessories')
- if(plan==='Auto'&&recent.length%8===6&&group('One-piece').length&&!locked('Tops')&&!locked('Bottoms'))slots.add('One-piece')
+ if(plan==='Auto'&&recent.length%8===6&&group('One-piece').length&&!pinned.some(x=>['Tops','Bottoms'].includes(x.type)))slots.add('One-piece')
  if(slots.has('One-piece')){slots.delete('Bottoms');slots.delete('Tops')}
+ // In a two-layer plan reserve one flexible slot. This prevents
+ // choosing both a rugby and an overshirt for the same position.
+ const lightJackets=group('Midlayers').filter(x=>x.type==='Jackets')
+ const allowLight=slots.has('Jackets')&&!slots.has('Midlayers')&&!locked('Jackets')&&lightJackets.length
  const choices=[]
  for(const t of types.filter(t=>slots.has(t))){
   let list=group(t)
+  if(t==='Tops'&&!slots.has('Midlayers')&&!allowLight)list=list.concat(group('Midlayers').filter(x=>kindOf(x)==='Rugby polo'))
+  if(t==='Jackets'&&allowLight)list=list.concat(lightJackets)
   if(locked(t))list=[locked(t)]
-  else if(t==='Tops'&&slots.has('Midlayers')&&list.some(x=>/tee|t-shirt/i.test(x.name)))list=list.filter(x=>/tee|t-shirt/i.test(x.name))
+  else if(t==='Tops'&&slots.has('Midlayers')&&list.some(x=>kindOf(x)==='Tee'))list=list.filter(x=>kindOf(x)==='Tee')
   if(list.length)choices.push(target?list:least(list))
  }
  let best=-Infinity,look=[]
  const visit=a=>{
+  if(a.some((x,i)=>a.slice(0,i).some(y=>conflict(x,y))))return
   const ids=a.map(x=>x.id)
   let score=target?-500*paletteFit(a,target).cost:stackScore(a)[0]+Math.random()*.6
   let repeats=0
@@ -202,7 +268,9 @@ const shoppingStyles=[
  ['jeans','Bottoms',/jeans|denim|565|578/i],
  ['chinos','Bottoms',/chino/i],
  ['trousers','Bottoms',/trouser/i],
- ['dress shirt','Tops',/dress shirt|oxford/i,true]
+ ['dress shirt','Tops',/dress shirt|oxford/i,true],
+ ['zip-up hoodie','Jackets',/zip[-_ ]*up[-_ ]*hoodie/i],
+ ['bomber jacket','Jackets',/bomber/i]
 ]
 const shoppingColors={
  'Forest green':'#284c3b',Burgundy:'#843749',Navy:'#263656',Olive:'#656948',
@@ -220,7 +288,7 @@ function recommendations(owned,wanted,focus='',hidden=[]){
  for(const [style,type,pattern,formal] of shoppingStyles){
   if(focus?style!==focus:formal||hidden.includes(style))continue
   const same=catalog.filter(x=>x.type===type)
-  const similar=x=>x.style?x.style===style:pattern.test([x.name,x.model,x.misc].join(' '))
+  const similar=x=>x.style?x.style===style:pattern.test([kindOf(x),x.name,x.model,x.misc].join(' '))
   const familiar=owned.some(x=>x.type===type&&similar(x))
   const partners=owned.filter(x=>type==='Bottoms'?isUpper(x):x.type==='Bottoms')
   if(!partners.length)continue
@@ -245,6 +313,7 @@ function recommendations(owned,wanted,focus='',hidden=[]){
  return picked
 }
 const rules=[
+ [/zip[- ]?(?:up|through)?[- ]?hood|hood.*zip|bomber/,'Jackets'],
  [/over[- ]?shirt|shacket|flannel shirt|heather shirt/,'Jackets'],
  [/hoodie|sweat[- ]?shirt|crewneck|quarter[- ]?zip|pullover|cardigan|sweater|fleece|jumper/,'Midlayers'],
  [/jacket|outerwear|coat|parka|blazer|windbreaker/,'Jackets'],
@@ -288,26 +357,100 @@ function basicLabel(color,type,detail=''){
  const item=specific&&rules.some(([re,t])=>t===type&&re.test(specific))?specific:simpleNames[type]
  return colorTitle(color).replace(/[ -]+/g,'_')+'_'+item
 }
+function styleLabel(color,kind){
+ return (colorTitle(color)+' '+kind).toLowerCase().replace(/[ -]+/g,'_')
+}
 function importDetails(filename,color,info,owned){
  const parsed=filenameDetails(filename)
  const guess=infer(info,owned)
  const item=parsed.name?.toLowerCase()||''
  const category=rules.find(([re])=>re.test(item))?.[1]
- const type=category||guess.type
+ const styles=(info.styles||[]).filter(k=>Object.hasOwn(garmentKinds,k))
+ // A near-identical owned photo is stronger evidence than an image prompt.
+ const repeat=info.neighbors?.[0]?.distance<.18&&kindOf(guess.near)
+ const named=kindOf({name:parsed.name})
+ const kind=!parsed.name&&styles.length>0&&(repeat||styles[0])
+ const type=garmentKinds[named]||category||garmentKinds[kind]||guess.type
  const detail=(info.labels||[]).join(' ')
  const auto=!parsed.name
  const fields={type,color,name:parsed.name||basicLabel(color,type,detail),
   brand:parsed.brand||guess.brand||'',size:parsed.size||'',misc:parsed.misc||''}
- return {fields,guess:{...guess,type,auto,detail,uncertain:!category&&guess.uncertain,fromFile:!!parsed.brand}}
+ if(kind){
+  fields.kind=kind
+  fields.name=styleLabel(color,kind)
+ }
+ return {fields,guess:{...guess,styles,type,auto,detail,uncertain:!category&&guess.uncertain,fromFile:!!parsed.brand}}
+}
+
+// Identify the original jacket designs independently of color and layer order.
+function jacketDesign(item){
+ if(!item)return null
+ const description=[item.brand,item.model,item.name].join(' ')
+ if(/\b(?:JW[ .-]*Anderson|JWA)\b/i.test(description))return 'jwa'
+ if(/\bWrangler\b/i.test(description))return 'wrangler'
+ // The four imported jacket photos share one flat-lay sheet. Keep their
+ // identity when a user renames the item or changes its color swatch.
+ if(item.studio){
+  const design={IMG_8701:'wrangler',IMG_8705:'wrangler',IMG_8709:'stand',IMG_8713:'jwa'}[item.source?.split('.')[0]]
+  if(design)return design
+ }
+ if(/^navy jacket$/i.test(item.name))return 'stand'
+ if(/^olive collared jacket$/i.test(item.name))return 'jwa'
+ if(/^(black|blue.gray) work jacket$/i.test(item.name))return 'wrangler'
+ return 'generic'
+}
+
+// A shared front view for the studio canvas and the illustrated mannequin.
+// No image URLs or unescaped catalog strings enter the embedded SVG.
+function headwear(hat){
+ if(!hat)return ''
+ const yarn=/^#[a-f0-9]{6}$/i.test(hat.color)?hat.color:'#41464c'
+ const beanie=/beanie|knit hat/i.test(hat.name)
+ const tech=beanie&&(/georgia tech/i.test(hat.name)||hat.source==='IMG_8726.HEIC')
+ const ny=/\bNY\b/i.test(hat.name)||hat.source==='IMG_8724.HEIC'
+ const stitched=/black embroidered/i.test(hat.name)||hat.source==='IMG_8725.HEIC'
+ const light=`<defs>
+ <radialGradient id="hatLight" cx=".36" cy=".24" r=".72">
+ <stop stop-color="#fff" stop-opacity=".22"/><stop offset=".45" stop-color="#fff" stop-opacity=".03"/>
+ <stop offset=".77" stop-color="#000" stop-opacity=".16"/><stop offset="1" stop-color="#000" stop-opacity=".58"/></radialGradient>
+ <linearGradient id="hatEdge"><stop stop-opacity=".6"/><stop offset=".24" stop-color="#fff" stop-opacity=".08"/><stop offset=".6" stop-opacity="0"/><stop offset="1" stop-opacity=".55"/></linearGradient>
+ <linearGradient id="hatShade" x2="0" y2=".84"><stop stop-opacity=".82"/><stop offset="1" stop-opacity="0"/></linearGradient>
+ <pattern id="hatKnit" width="2.6" height="4" patternUnits="userSpaceOnUse"><path d="M0 0V4" stroke="#000" opacity=".46"/><path d="M1 0l.55 2L1 4" stroke="#fff" opacity=".18" fill="none"/></pattern>
+ <pattern id="hatWeave" width="3" height="3" patternUnits="userSpaceOnUse"><path d="M0 3L3 0" stroke="#fff" opacity=".08"/></pattern>
+ </defs>`
+ const fabric=(d,glow='hatLight')=>`<path d="${d}" fill="${yarn}"/><path d="${d}" fill="url(#${glow})"/><path d="${d}" fill="url(#${beanie?'hatKnit':'hatWeave'})"/>`
+ const shadow=`<path d="M17 54Q55 36 93 54L91 83Q55 72 19 83Z" fill="url(#hatShade)"/>`
+ if(beanie){
+  const cuff='M10 46Q55 36 100 46C103 47 103 64 100 70Q55 64 10 70Q7 49 10 46Z'
+  const stripe=tech?`<path d="M9 53Q55 44 101 53" stroke="#17253f" stroke-width="11" fill="none"/>
+   <path d="M9 53Q55 44 101 53" stroke="#efca6d" stroke-width="3" fill="none"/>
+   <path d="M51 23C46 13 32 17 32 27C32 38 46 40 52 35V28H44M50 26V21H75V26M62 21V39M56 39H68" fill="none" stroke="#f1e8d2" stroke-width="4"/>
+   <path d="M22 51l7 3 5-3-3 7-6 1Z" fill="#d7ad53" stroke="#1b2841"/>`:''
+  return light+shadow+fabric('M11 51Q9 6 54 5Q101 5 99 51Z')+
+   '<path d="M54 6Q33 11 29 45M56 6Q77 11 81 45" fill="none" stroke="#0003"/>'+
+   '<path d="M11 46Q55 34 99 46" fill="none" stroke="#0005" stroke-width="4"/>'+
+   fabric(cuff,'hatEdge')+stripe+`<path d="${cuff}" fill="url(#hatKnit)"/><path d="M10 46Q55 36 100 46" fill="none" stroke="#fff3"/>`
+ }
+ const logo=ny?`<path d="M46 42V21L63 43V21M42 21H49M60 21H66M42 42H50M59 43H66M42 26L55 35L68 26M55 35V47M51 47H59" fill="none" stroke="#17213c" stroke-width="2.8" stroke-linejoin="round"/>`:
+  stitched?`<path d="M77 36L80 31L83 35L86 33L88 42L82 47L78 44ZM78 38L87 36M81 45L84 37M79 42L85 35M83 46L87 39" fill="none" stroke="#eee9df" stroke-width="1.2"/>`:''
+ return light+shadow+
+  fabric('M12 63Q10 40 16 25Q24 8 55 8Q86 8 94 25Q100 40 98 63Q55 46 12 63Z')+
+  `<ellipse cx="55" cy="8" rx="5" ry="2.7" fill="${yarn}" stroke="#0004"/>
+  <path d="M55 10V51M52 10Q26 14 24 56M58 10Q84 14 86 56" fill="none" stroke="#0004" stroke-width="1.3"/>
+  <path d="M53 10V51M51 12Q27 17 26 56M59 12Q83 17 84 56" fill="none" stroke="#fff3" stroke-dasharray="1 1"/>
+  <g fill="#0007" stroke="#fff3"><circle cx="33" cy="26" r="1.6"/><circle cx="77" cy="26" r="1.6"/></g>${logo}
+  <path d="M12 62Q55 43 98 62L102 70Q101 75 94 71Q55 58 16 71Q9 75 8 70Z" fill="#14151b"/>`+
+  fabric('M13 59Q55 40 97 59L102 69Q100 72 94 69Q55 52 16 69Q10 72 8 69Z','hatEdge')+
+  '<path d="M11 67Q55 46 99 67M13 64Q55 44 97 64" stroke="#fff3" stroke-width=".8" fill="none"/>'
 }
 
 // A front-view fashion illustration. Each region is rebuilt from the current
 // slots, so removing a layer never leaves a previous garment underneath.
 function mannequin(items,tone){
- const [top,mid,jacket,bottom,shoes,hat,one]=types.map(t=>items.find(x=>x.type===t))
+ const [top,mid,jacket,bottom,shoes,hat,one]=outfitSlots(items)
  const color=(x,fallback='#d6d3cb')=>/^#[0-9a-f]{6}$/i.test(x?.color)?x.color:fallback
  const skin=color({color:tone},'#b47e68')
- const name=x=>[x?.name,x?.misc,x?.model].join(' ')
+ const name=x=>[x?.name,x?.misc,x?.model,kindOf(x)].join(' ')
  const mirror=part=>part+'<g transform="translate(300 0) scale(-1 1)">'+part+'</g>'
  const path=(d,fill,extra='')=>'<path d="'+d+'" fill="'+fill+'" '+extra+'/>'
  const seam=(d,stroke='#0003',width=1)=>path(d,'none','stroke="'+stroke+'" stroke-width="'+width+'"')
@@ -319,10 +462,7 @@ function mannequin(items,tone){
  '<radialGradient id="foldHead" cx="36%" cy="31%" r="68%"><stop stop-color="#fff3"/><stop offset=".6" stop-color="#fff0"/><stop offset="1" stop-color="#0006"/></radialGradient></defs>'
  const head=shade('M134 77L132 103L112 116L150 153L188 116L168 103L166 77Z',skin,'foldFall')+
  shade('M121 57C120 31 133 21 150 21S180 31 179 57Q179 81 158 95Q150 100 142 95Q121 81 121 57',skin,'foldHead')
- const cap=!hat?'':/beanie/i.test(name(hat))?
- shade('M117 60Q112 14 150 14Q188 14 183 60Z',color(hat))+shade('M116 46Q150 40 184 46V62Q150 56 116 62Z',color(hat)):
- shade('M118 56Q117 18 150 18Q183 18 182 56Z',color(hat))+seam('M150 19V47M148 20Q129 29 128 49M152 20Q171 29 172 49')+
- path('M120 55Q150 39 180 55L186 66Q150 58 114 66Z','#0003')+shade('M118 53Q150 39 182 53L189 61Q188 65 179 62Q150 55 121 62Q112 65 111 61Z',color(hat))
+ const cap=hat?'<g transform="translate(109 7) scale(.745)">'+headwear(hat)+'</g>':''
  const shoe=mirror(shade('M81 593L121 594L124 628Q124 639 96 639L67 639Q57 637 62 624L76 610Z',color(shoes),'foldFall')+
  path('M61 627Q79 633 124 626L124 636Q112 644 65 639Q59 637 61 627Z',shoes&&/samba|gazelle|spezial/i.test(name(shoes))?'#997451':'#e2dfd6')+
  seam('M63 623Q80 615 101 629M105 628L116 607')+seam('M80 611L100 612M76 615L96 616M73 619L93 620',shoes?'#fff9':'#fff3',2))
@@ -359,12 +499,31 @@ function mannequin(items,tone){
  const zip=/zip|snap|pullover/i.test(name(mid))
  const middle=!mid?'':body(mid,327)+shade('M78 317Q150 323 222 317L219 336Q150 343 81 336Z',color(mid),'foldBody')+
  (hood?mirror(shade('M150 133Q100 118 98 106Q102 86 132 94L132 103Z',color(mid))+seam('M136 126L132 178','#0006',2))+
- seam('M99 292Q118 279 119 253H181Q182 279 201 292V314H99Z'):
+ seam('M99 292Q118 279 119 253H181Q182 279 201 292V314H99Z')+(kindOf(mid)==='Zip-up hoodie'?seam('M150 133V338','#d0cac3',1.6):''):
+ ['Rugby polo','Overshirt'].includes(kindOf(mid))?mirror(path('M125 101L150 120L131 139L113 111Z',color(mid)))+seam('M150 120V'+(kindOf(mid)==='Overshirt'?336:161)):
  zip?mirror(shade('M150 147L116 114L119 89L132 97L150 123Z',color(mid)))+seam('M150 141V195','#0006',4)+seam('M150 141V195','#fff7'): '')
- const coat=!jacket?'':mirror(shade('M121 104L80 124Q67 141 74 200L77 260L72 324L134 326L134 164Q133 131 121 104Z',color(jacket),'foldBody')+
- path('M134 164L140 326H134Z','#0002')+seam('M131 151L131 322L75 320M79 245L103 224L119 245L121 318','#fff4')+
- seam('M77 257L104 230','#0004',3)+seam('M133 159V325','#d7cbb7',1.6)+
- shade('M119 94L99 130L121 121L136 164L132 118Z',color(jacket))+seam('M100 130L121 121L135 164'))
+ function jacketFront(design){
+  const cloth=color(jacket)
+  const panel=shade('M121 104L80 124Q67 141 74 200L77 260L72 324L134 326L134 164Q133 131 121 104Z',cloth,'foldBody')+
+   path('M134 164L140 326H134Z','#0002')+seam('M131 151L131 322L75 320','#fff4')+seam('M133 159V325','#d7cbb7',1.6)
+  const snap=(x,y)=>'<circle cx="'+x+'" cy="'+y+'" r="2.6" fill="#b49865" stroke="#493a2b"/>'
+  const welt=seam('M82 293L99 240L107 243L90 296Z','#0007',1.6)+seam('M84 292L100 242','#fff4')
+  let trim='',detail=''
+  if(design==='stand'){
+   trim=welt+shade('M110 114L117 85Q120 102 144 111L134 154L119 136Z',cloth)+
+    seam('M117 88Q123 106 142 112L134 148M82 133L112 119','#fff4')
+   detail=shade('M184 92L187 119L170 150L149 136Z',cloth)+snap(161,135)+[118,155,233,314].map(y=>snap(127,y)).join('')
+  }else if(design==='jwa'){
+   trim=shade('M120 95L99 139L123 128L135 153L129 112Z',cloth)+
+    seam('M100 137L124 126M76 257L106 228Q124 241 122 315H76','#fff5',1.5)+seam('M77 264L109 234','#0006',3)
+   detail=seam('M195 305L198 310L200 304L202 310L205 303L208 310','#dedbc98a')
+  }else if(design==='wrangler'){
+   trim=shade('M120 94L98 131L122 126L135 148L129 113Z','#272426')+seam('M83 288L94 238L101 240L90 290Z','#0008',2)
+   detail=seam('M178 182H213','#161618',6)+seam('M178 182H213M179 182V188','#b5ac9d',1.5)
+  }
+  return mirror(panel+trim)+detail
+ }
+ const coat=jacket?jacketFront(jacketDesign(jacket)):''
  return '<svg class="figure" role="img" aria-label="Mannequin wearing '+esc(items.map(x=>x.name).join(', '))+'" viewBox="0 0 300 660">'+defs+
  '<ellipse cx="150" cy="637" rx="111" ry="10" fill="#31261814"/>'+head+cap+shoe+pants+sleeves+base+middle+coat+'</svg>'
 }

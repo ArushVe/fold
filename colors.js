@@ -173,7 +173,7 @@ function shoppingReport(x,owned){
  const groups=[]
  for(const type of ['Tops','Midlayers','Jackets','Bottoms','Shoes']){
   const list=owned.filter(y=>y.type===type)
-  if(list.length&&!conflict(x,list[0]))groups.push({type,count:list.filter(compatible).length,total:list.length})
+  if(list.some(y=>!conflict(x,y)))groups.push({type,count:list.filter(compatible).length,total:list.length})
  }
  const p=personal()
  const summary=p?(affinity(x.color,p)>.64?'Close to ':'A departure from ')+p.name+(p.secondary?' + '+p.secondary:'')+'. ':''
@@ -190,8 +190,7 @@ function shapeScore(a){
  return [.5,'']
 }
 function layerScore(a){
- const mid=a.find(x=>x.type==='Midlayers'),base=a.find(x=>x.type==='Tops')
- const jacket=a.find(x=>x.type==='Jackets')
+ const [base,mid,jacket]=outfitSlots(a)
  if(mid&&jacket&&/slim|fitted/i.test([jacket.name,jacket.misc,jacket.model].join(' '))&&/hoodie|heavy|oversized/i.test([mid.name,mid.misc,mid.model].join(' ')))return [.3,' Check sleeve room with a bulky midlayer under a fitted jacket.']
  if(mid&&base&&!/tee|t-shirt|tshirt|tank/i.test(base.name))return [.7,'']
  return [1,'']
@@ -200,7 +199,7 @@ function completeLooks(x,owned){
  // Count minimal looks around the candidate, without multiplying by optional accessories.
  const slots=[x]
  const roles=x.type==='One-piece'?['Shoes']:['Tops','Bottoms','Shoes']
- const lists=roles.filter(t=>t!==x.type).map(t=>owned.filter(y=>y.type===t))
+ const lists=roles.filter(t=>t!==x.type).map(t=>owned.filter(y=>y.type===t&&!conflict(x,y)))
  let count=0,checked=0
  function visit(i){
   if(i===lists.length){

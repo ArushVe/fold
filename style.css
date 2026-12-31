@@ -164,3 +164,9 @@ nav svg{display:none}
  [role=status]{bottom:calc(80px + env(safe-area-inset-bottom));width:max-content;max-width:90vw;text-align:center;z-index:11}
 }
 .figure.preparing{display:grid;place-items:center;color:var(--pine);font-size:14px}
+
+.review.dual{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(0,1fr);gap:10px}
+.pairs{display:flex;flex-wrap:wrap;gap:6px}
+.pairs button{display:flex;align-items:center;gap:6px;padding:5px 10px;font-size:13px}
+.pairs .thumb{width:40px;height:44px}
+#focusPhoto{display:block;max-width:100%;max-height:52vh;margin:12px auto;touch-action:none;cursor:crosshair;background:#eeeae3}

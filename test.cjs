@@ -31,11 +31,41 @@ for(const [i,base] of bases.entries())for(const [m,mid] of mids.entries())for(co
   assert.equal(plan.tee,base)
  }
 }
-assert.equal(studioPlan([coats[1]]),null)
+// Recoloring or renaming a jacket must not change its construction.
+assert.equal(jacketDesign({...coats[2],brand:'Wrangler',name:'Navy jacket'}),'wrangler')
+assert.equal(jacketDesign({...coats[1],model:'JW Anderson',name:'Blue work jacket'}),'jwa')
+assert.equal(jacketDesign({source:'IMG_8709.HEIC',studio:['sheet',2],name:'New name'}),'stand')
+assert.equal(jacketDesign({name:'Navy blazer'}),'generic')
+assert.equal(jacketDesign({name:'Olive raincoat'}),'generic')
+const fronts=coats.slice(1).map(j=>mannequin([{...j,color:'#353d56'}],'#865030').split('</g>').pop())
+assert.equal(new Set(fronts).size,3)
+assert.equal(fronts[2],fronts[3])
+assert.equal(studioPlan([]),null)
+const manual=[bases[0],mids[3],coats[1],denim[0],shoes[2]]
+for(let mask=1;mask<32;mask++){
+ const selected=manual.filter((_,i)=>mask&(1<<i))
+ const original=JSON.stringify(selected)
+ const plan=studioPlan(selected)
+ assert.equal(plan.coat,mask&4?1:null)
+ assert.equal(plan.layer,mask&2?3:2)
+ assert.equal(plan.shoe,mask&16?2:1)
+ assert.deepEqual(plan.missing,['tee','jeans','shoes'].filter((_,i)=>!(mask&[1,8,16][i])))
+ assert.equal(JSON.stringify(selected),original)
+}
 assert.equal(studioPlan([bases[0],denim[0],shoes[0],piece('Jackets','Blazer')]),null)
 assert.equal(studioPlan([bases[0],denim[0],shoes[0],piece('Midlayers','Cardigan')]),null)
 assert.equal(studioSheets.length,3)
 assert.deepEqual(studioRGB('#b47e68'),[180,126,104])
+const hats=['Washed blue NY cap','Black embroidered cap','Georgia Tech beanie'].map(name=>piece('Hats',name,{color:'#667591'}))
+assert.equal(headwear(null),'')
+assert.equal(new Set(hats.map(headwear)).size,3)
+for(const hat of hats){
+ const outfit=[bases[0],mids[1],coats[2],denim[1],shoes[0],hat]
+ assert.equal(studioPlan(outfit).hat,hat)
+ assert(mannequin(outfit,'#865030').includes(headwear(hat)))
+ assert(!headwear(hat).includes('<image'))
+}
+assert(!headwear({name:'<unsafe>',color:'<unsafe>'}).includes('<unsafe>'))
 const figure=mannequin(layers,'#865030')
 assert(figure.includes('#865030')&&layers.every(x=>figure.includes(x.color)))
 assert(!mannequin([by('tee0')],'#b47e68').includes(by('jacket2').color))
@@ -46,6 +76,33 @@ for(let i=0;i<48;i++){
  recent.unshift(a.map(x=>x.id))
 }
 assert(owned.every(x=>recent.flat().includes(x.id)))
+// Garment identity, closet section and position in a look are separate.
+const zipPhoto=importDetails('IMG_8766.HEIC','#272729',{labels:['jacket'],styles:['Zip-up hoodie','Jacket']},owned)
+assert.equal(zipPhoto.fields.type,'Jackets')
+assert.equal(zipPhoto.fields.name,'charcoal_zip_up_hoodie')
+assert.equal(kindOf({model:'Zipup Hoodie',name:'charcoal_jacket'}),'Zip-up hoodie')
+assert.equal(importDetails('Brand_rugby-polo_L.jpg','#112244',{styles:['Zip-up hoodie']},owned).fields.type,'Tops')
+const worn=(kind,id)=>({kind,type:garmentKinds[kind],name:'Custom name',id,color:'#274462'})
+const white=worn('Tee','white'),shell=worn('Work jacket','shell'),zip=worn('Zip-up hoodie','zip')
+const rugby=worn('Rugby polo','rugby')
+assert.equal(studioPlan([rugby]).tee,rugby)
+assert.equal(studioPlan([worn('Bomber jacket','bomb')]).coat,8)
+assert(conflict(zip,worn('Pullover hoodie','hood')))
+for(const [inner,layer] of [[zip,4],[rugby,5],[worn('Overshirt','over'),5],[worn('Quarter-zip','snap'),3]]){
+ const pool=[white,inner,shell]
+ assert(!conflict(white,inner)&&!conflict(inner,shell))
+ assert.equal(visibleTop([inner,white]),inner)
+ assert.equal(visibleTop([shell,inner,white]),shell)
+ assert.equal(studioPlan([white,inner]).layer,layer)
+ const outfit=suggestSet(pool,[inner],'Three',[],[])
+ assert.deepEqual(outfit,pool)
+ assert.equal(studioPlan(outfit).coat,6)
+ assert.equal(studioPlan(outfit).layer,layer)
+ assert.equal(studioPlan(outfit).mid,inner)
+ assert.deepEqual(suggestSet(pool,[inner],'Midlayer',[],[]),[white,inner])
+}
+assert.deepEqual(suggestSet([white,rugby,shell],[rugby],'Single',[],[]),[rugby])
+assert.deepEqual(suggestSet([white,zip,shell],[zip],'Jacket',[],[]),[white,zip])
 const jackets=new Set()
 recent=[]
 for(let i=0;i<4;i++){
