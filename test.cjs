@@ -14,14 +14,27 @@ eval(['wada.js','display.js','colors.js','studio.js'].map(f=>fs.readFileSync(f,'
 const owned=db.items.map(migrate),by=id=>owned.find(x=>x.id===id)
 const esc=s=>s.replaceAll('<','&lt;')
 const layers=['tee0','hoodie1','jacket2','jeans3','shoe0','cap0'].map(by)
-const demo=[{type:'Tops',name:'White tee'},{type:'Bottoms',name:'Light wash jeans'},{type:'Shoes',studio:['sheet',0]}]
-const work={type:'Jackets',name:'Blue-gray work jacket'}
-const snap={type:'Midlayers',name:'Charcoal snap pullover'}
-assert.equal(studioScene(demo),2)
-assert.equal(studioScene([...demo,snap]),9)
-assert.equal(studioScene([...demo,snap,work]),10)
-assert.equal(studioScene([...demo,work,{...snap,name:'Oatmeal snap pullover'}]),0)
-assert.equal(studioScene([work]),-1)
+const piece=(type,name,extra)=>({type,name,...extra})
+const bases=['Black AIRism tee','Navy rugby polo'].map(name=>piece('Tops',name))
+const mids=[null,...['Heather gray hoodie','Oatmeal snap pullover','Charcoal snap pullover'].map(name=>piece('Midlayers',name))]
+const coats=[null,...['Olive collared jacket','Navy jacket','Black work jacket','Blue-gray work jacket'].map(name=>piece('Jackets',name))]
+const shoes=['Blue Handball Spezial','Cream Samba','Black Gazelle'].map(name=>piece('Shoes',name))
+const denim=['578','565'].map(model=>piece('Bottoms','Blue jeans',{model}))
+for(const [i,base] of bases.entries())for(const [m,mid] of mids.entries())for(const [j,coat] of coats.entries()){
+ for(const [d,jean] of denim.entries())for(const [s,shoe] of shoes.entries()){
+  const plan=studioPlan([base,mid,coat,jean,shoe].filter(Boolean))
+  assert.equal(plan.layer,[i?5:2,4,3,3][m])
+  assert.equal(plan.coat,[null,1,8,6,6][j])
+  assert.equal(plan.denim,d)
+  assert.equal(plan.shoe,s)
+  assert.equal(plan.mid,mid||undefined)
+  assert.equal(plan.tee,base)
+ }
+}
+assert.equal(studioPlan([coats[1]]),null)
+assert.equal(studioPlan([bases[0],denim[0],shoes[0],piece('Jackets','Blazer')]),null)
+assert.equal(studioPlan([bases[0],denim[0],shoes[0],piece('Midlayers','Cardigan')]),null)
+assert.equal(studioSheets.length,3)
 assert.deepEqual(studioRGB('#b47e68'),[180,126,104])
 const figure=mannequin(layers,'#865030')
 assert(figure.includes('#865030')&&layers.every(x=>figure.includes(x.color)))

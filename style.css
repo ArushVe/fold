@@ -163,3 +163,4 @@ nav svg{display:none}
  dialog .line{flex-wrap:wrap}
  [role=status]{bottom:calc(80px + env(safe-area-inset-bottom));width:max-content;max-width:90vw;text-align:center;z-index:11}
 }
+.figure.preparing{display:grid;place-items:center;color:var(--pine);font-size:14px}

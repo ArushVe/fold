@@ -1,125 +1,161 @@
-// Coordinates are in the 1536 × 1024 studio sheets. Each column has
-// a different neckline, hem and shoulder shape but shares a standing pose.
-const studioScenes=[
- // centre, hem centre, hem edge, shoulder-to-cuff half-width samples
- [304,520,517,[37,71,116,137,149,161,169,173,171,162]],
- [767,525,529,[33,64,120,138,151,163,171,172,170,160]],
- [1232,519,525,[32,62,114,133,144,155,166,109,104,102]],
- [303,521,517,[44,55,116,137,149,159,166,170,164,145]],
- [765,523,523,[61,78,115,135,148,158,166,170,165,148]],
- [1231,520,522,[34,54,111,130,144,154,162,166,163,146]],
- [303,521,518,[36,71,118,135,148,160,169,173,170,160]],
- [765,530,527,[65,78,123,140,150,161,170,174,170,158]],
- [1230,522,520,[44,52,120,140,152,164,171,173,170,159]],
- [303,523,520,[44,55,116,137,149,159,166,170,164,145]],
- [763,525,523,[37,71,116,137,149,161,169,173,171,162]],
- [1230,526,525,[65,78,123,140,150,161,170,174,170,158]]
-]
-function studioScene(items){
- const [tee,mid,jacket,jeans,shoes,hat,one,accessory]=types.map(type=>items.find(x=>x.type===type))
- if(!tee||!jeans||!shoes||one||accessory||!/jeans/i.test(jeans.name)||!shoes.studio||hat&&!hat.studio)return -1
- const dark=/charcoal/i.test(mid?.name)
- if(mid&&!/hoodie|snap/i.test(mid.name))return -1
- if(jacket){
-  if(mid)return /hoodie/i.test(mid.name)?(/navy/i.test(jacket.name)?11:7):dark?10:0
-  return /olive/i.test(jacket.name)?1:/navy/i.test(jacket.name)?8:6
- }
- if(mid)return /hoodie/i.test(mid.name)?4:dark?9:3
- return /rugby/i.test(tee.name)?5:/tee/i.test(tee.name)?2:-1
-}
+// Each sheet has three registered poses. Reuse the pieces independently:
+// 0/1 denim, 0–2 shoes, 2–5 tops and midlayers, 1/6/8 jackets.
+const centers=[304,767,1232,303,765,1231,303,765,1230]
+const studioSheets=['studio-0.png','studio-1.png','studio-2.png']
 const studioImages=new Map()
+function studioPlan(items){
+ const [tee,mid,jacket,jeans,shoes,hat,one,accessory]=types.map(type=>items.find(x=>x.type===type))
+ if(!tee||!jeans||!shoes||one||accessory||!/jeans/i.test(jeans.name)||hat&&!hat.studio)return null
+ const shoe=/samba/i.test(shoes.name)?1:/gazelle/i.test(shoes.name)?2:/spezial/i.test(shoes.name)?0:-1
+ const top=/rugby/i.test(tee.name)?5:/tee|t-shirt/i.test(tee.name)?2:-1
+ const layer=!mid?top:/hoodie/i.test(mid.name)?4:/snap/i.test(mid.name)?3:-1
+ const coat=!jacket?null:/olive|JW Anderson/i.test(jacket.name+' '+jacket.model)?1:
+  /navy/i.test(jacket.name)?8:/work|wrangler/i.test(jacket.name+' '+jacket.brand)?6:-1
+ if([shoe,top,layer,coat].includes(-1))return null
+ const denim=/565/.test(jeans.model)?1:0
+ return {tee,mid,jacket,jeans,hat,top,layer,coat,denim,shoe}
+}
+function preloadStudio(){
+ // Share in-flight requests with drawStudio. Failed sheets can retry on demand.
+ return Promise.allSettled(studioSheets.map(studioAsset))
+}
 function studioAsset(src){
  if(!studioImages.has(src))studioImages.set(src,load(src).catch(err=>{studioImages.delete(src);throw err}))
  return studioImages.get(src)
 }
-function studioPixels(sheet,scene){
- const c=document.createElement('canvas')
- c.width=460;c.height=1024
- const ctx=c.getContext('2d')
- ctx.drawImage(sheet,230-studioScenes[scene][0],0)
- return ctx.getImageData(0,0,460,1024)
-}
 const studioRGB=hex=>/^#[a-f0-9]{6}$/i.test(hex)?hex.slice(1).match(/../g).map(x=>parseInt(x,16)):null
-// Trace the fabric boundaries independently of the shade of the selected item.
-// Thresholding alone loses faded denim and the shaded edges of white sleeves.
-function studioMask(scene){
- const c=document.createElement('canvas')
- c.width=460;c.height=1024
- const ctx=c.getContext('2d')
- ctx.translate(230-studioScenes[scene][0],0)
- ctx.fillStyle='#f00'
- const pants=[
+function surface(w=460,h=1024){
+ const canvas=document.createElement('canvas')
+ canvas.width=w;canvas.height=h
+ return canvas.getContext('2d',{willReadFrequently:true})
+}
+// Fabric boundaries in sheet coordinates, cached as antialiased coverage.
+const fabricPaths=[
  'M199 515L407 515L421 595Q433 725 434 811Q439 895 425 927L417 947L399 965Q382 938 340 957L319 947Q313 941 323 920C296 875 339 848 303 597Q271 835 283 896L276 941L263 962Q218 933 190 965L174 942Q163 919 169 891Q161 851 170 784L187 589Z',
  'M660 520L875 520L883 588Q908 796 899 891Q900 939 871 969Q842 936 805 963Q778 951 787 903L782 816Q801 793 769 593Q731 794 742 837L737 934L728 954L716 965Q686 937 652 966L633 935Q625 803 652 590Z',
- 'M1125 516H1337L1349 589Q1372 766 1366 893L1355 948L1341 968Q1309 940 1267 965L1249 932L1255 828Q1249 713 1232 602Q1209 765 1215 884L1204 945L1193 967Q1154 935 1125 966L1105 941Q1087 847 1117 590Z'
- ]
- ctx.fill(new Path2D(pants[scene%3]))
- if(scene===2){
-  ctx.fillStyle='#0f0'
-  ctx.fill(new Path2D('M1194 147Q1204 168 1232 168Q1263 168 1270 147L1284 158L1328 180Q1345 188 1355 222L1398 372L1328 394L1334 523Q1230 515 1130 524L1135 393L1064 371L1109 220Q1122 185 1139 179L1181 158Z'))
+ 'M1194 147Q1204 168 1232 168Q1263 168 1270 147L1284 158L1328 180Q1345 188 1355 222L1398 372L1328 394L1334 526Q1230 517 1130 526L1135 393L1064 371L1109 220Q1122 185 1139 179L1181 158Z',
+ 'M274 120Q248 120 257 154L205 182Q160 207 132 419L157 524L194 514L197 507H409L412 516L447 524L470 425Q450 217 399 181L350 153Q350 121 335 120Q344 158 304 159Q264 158 274 120Z',
+ 'M734 120L703 125L687 171Q634 188 621 267L594 433L622 527L660 515H874L878 517L912 528L936 432Q921 195 843 171L825 122L794 120L796 143L766 173L734 144Z',
+ 'M1197 135L1181 158L1139 179Q1113 190 1098 253L1063 433L1089 525L1127 515L1128 523H1331L1335 515L1371 525L1393 428Q1376 202 1321 178L1283 158L1266 135Q1272 170 1232 173Q1193 169 1197 135Z'
+]
+const masks=new Map()
+function coverage(id){
+ if(!masks.has(id)){
+  const ctx=surface()
+  ctx.translate(230-centers[id],0)
+  ctx.fill(new Path2D(fabricPaths[id]))
+  masks.set(id,ctx.getImageData(0,0,460,1024).data)
  }
- return ctx.getImageData(0,0,460,1024).data
+ return masks.get(id)
 }
-function shadeStudio(frame,scene,items,tone){
- const [tee,mid,jacket,jeans]=types.map(t=>items.find(x=>x.type===t))
- const [,center,edge,widths]=studioScenes[scene]
- const data=frame.data,mask=studioMask(scene)
- const skin=studioRGB(tone),shirt=studioRGB(tee.color),coat=studioRGB(jacket?.color)
- const denim=studioRGB(jeans.color)
- const column=scene%3
- const baseDenim=[184,210,52][column]
- const work=jacket&&/work|wrangler/i.test(jacket.name+' '+jacket.brand)
- const originalCoat=work&&/blue.gray/i.test(jacket.name)||scene===1||scene===8||scene===11
- const originalShirt=/white/i.test(tee.name)
- for(let y=8;y<975;y++){
-  const t=Math.max(0,Math.min(8.99,(y-120)/44))
-  const width=widths[Math.floor(t)]*(1-t%1)+widths[Math.ceil(t)]*(t%1)
-  for(let x=48;x<412;x++){
-   const k=4*(y*460+x),r=data[k],g=data[k+1],b=data[k+2],v=(r+2*g+b)/4
-   const d=Math.abs(x-230),hem=center+(edge-center)*Math.min(1,d*d/10500)
-   const warm=r-g>19&&g-b>8&&r-g>v*.14
-   const face=d<45&&y<=(scene===5?169:173)&&(warm||d<27&&y>40&&y<148)
-   const arm=d>94&&d<152&&y>(scene===2?370:513)&&y<598&&warm
-   let target,base,contrast=1
-   if(face||arm){
-    if(!skin)continue
-    target=skin;base=121;contrast=.85
-   }else if(y>=hem){
-    // Keep the background, the open space between the legs and the shoe uppers.
-    if(!mask[k]||!denim||y>949&&d>51&&d<107)continue
-    if(y<598&&d>98&&r-g>20&&g-b>10)continue
-    target=denim;base=baseDenim
-    contrast=column===2?1.5:1.1
-   }else if(y>=115){
-    const band=y>=[504,503,520,508,513,520,504,518,508,511,512,515][scene]&&d<104
-    if(scene===2){
-     if(originalShirt||!mask[k+1])continue
-     target=shirt;base=235;contrast=1.7
-    }else if(scene===5){
-     if(r-g<12||b>=r||g>115||d>width+6)continue
-     target=shirt;base=68
-    }else if(band&&v>97){
-     if(originalShirt)continue
-     target=shirt;base=230
-    }else if(jacket){
-     if(!mid&&v>128&&d<45&&y>149){
-      if(originalShirt)continue
-      target=shirt;base=233;contrast=1.6
-     }else if(v<130&&d<width+10&&y>120){
-      if(originalCoat||work&&y<200&&v<45||scene===7&&d<32||scene===10&&d<21)continue
-      target=coat;base=68
-     }
+// Scale shadows and highlights around the source fabric's midtone.
+function tint(data,k,target,value,base,amount=1){
+ if(!target)return
+ const delta=value-base
+ for(let i=0;i<3;i++){
+  const channel=target[i]
+  const slope=delta<0?Math.min(1.8,channel/base):Math.min(.55+channel/200,(255-channel)/(255-base))
+  data[k+i]+=amount*(channel+delta*slope-data[k+i])
+ }
+}
+function paintPiece(ctx,id,item,tone,lower=false){
+ const start=lower?510:0,height=lower?475:540
+ const frame=ctx.getImageData(0,start,460,height),data=frame.data
+ const mask=lower||id>=2&&id<=5?coverage(id):null
+ const skin=studioRGB(tone),color=studioRGB(item.color)
+ const base=lower?[186,211][id]:[0,100,233,205,188,62,73,0,59][id]
+ for(let y=start;y<start+height;y++){
+  for(let x=50;x<410;x++){
+   const k=((y-start)*460+x)*4,r=data[k],g=data[k+1],b=data[k+2]
+   const v=(r+2*g+b)/4,d=Math.abs(x-230)
+   const warm=r-g>17&&g-b>7&&r-g>v*.13
+   const face=y<174&&d<44&&(warm||d<27&&y>43&&y<145)&&!(id===3&&y>154-d*d*.012)
+   const arm=d>93&&d<149&&y>(id===2?371:512)&&y<598&&warm
+   if(face||arm){tint(data,k,skin,v,119);continue}
+   const alpha=mask?mask[(y*460+x)*4+3]/255:1
+   if(!alpha)continue
+   if(lower){
+    if(y>949&&d>49&&d<108)continue
+    tint(data,k,color,v,base,alpha)
+   }else if(id===2){
+    tint(data,k,color,v,base,alpha)
+   }else if(id===5){
+    if(v<145||y<202&&d<54){
+     // Give rugby collars a matching color and retain the buttons.
+     if(d<14&&y>168&&y<180&&warm)continue
+     tint(data,k,color,v,v>145?235:base,alpha)
     }
+   }else if(id===3||id===4){
+    const trim=id===3&&(y<184||y<289&&d<18||v<147)
+    if(trim&&v<185){
+     if(color&&color[0]<120)tint(data,k,color,v,152,alpha)
+    }else if(v<222||d<105||y<170)tint(data,k,color,v,base,alpha)
+   }else if(y>=119&&y<530&&v<165){
+    if(id===6&&y<200&&v<44||warm||y>500&&d<106)continue
+    tint(data,k,color,v,base)
    }
-   if(!target)continue
-   const delta=(v-base)*contrast
-   for(let c=0;c<3;c++)data[k+c]=target[c]+delta*(.42+target[c]/310)
   }
  }
- return frame
+ ctx.putImageData(frame,0,start)
+}
+// Jacket openings in the centered 460px canvas, following the zipper teeth.
+const openings={
+ 1:'M194 154L197 184Q219 202 216 246L215 502H258L249 241Q247 197 264 184L266 154Z',
+ 6:'M194 152L196 182Q216 201 214 245L210 504H257L250 258Q250 210 268 186L267 152Z',
+ 8:'M196 149L226 157L215 201Q227 255 215 508H250L242 285Q242 251 244 223L229 202L264 157L265 149Z'
+}
+const collars={
+ 3:'M196 120Q180 119 184 159L200 181L230 188L263 180L278 157Q278 121 263 120Z',
+ 4:'M167 125Q230 111 292 124L309 172Q282 168 259 195H201Q178 166 153 173Z',
+ 5:'M195 135L180 158L192 190L217 176L245 176L271 190L283 158L265 135Z'
+}
+// Only sample the printed area of the corresponding flat lay.
+function printArea(tee){
+ if(!tee.studio)return
+ if(/cream graphic/i.test(tee.name))return [1000,795,43,40,271,254,25,23]
+ if(/white graphic/i.test(tee.name))return [378,158,63,119,265,224,36,68]
+ if(/one day in the park/i.test(tee.name))return [844,184,197,26,175,240,110,15]
+}
+function chestPrint(ctx,img,area){
+ const [sx,sy,w,h,x,y,dw,dh]=area,patch=surface(w,h)
+ patch.drawImage(img,sx,sy,w,h,0,0,w,h)
+ const pixels=patch.getImageData(0,0,w,h),data=pixels.data
+ for(let k=0;k<data.length;k+=4){
+  const diff=Math.max(...[0,1,2].map(i=>Math.abs(data[k+i]-data[i])))
+  data[k+3]=Math.max(0,(diff-12)*9)
+ }
+ patch.putImageData(pixels,0,0)
+ ctx.drawImage(patch.canvas,x,y,dw,dh)
+}
+function putJacket(ctx,sheet,plan,tone){
+ const {layer,coat,jacket}=plan
+ const outside=surface()
+ outside.drawImage(sheet,230-centers[coat],0)
+ paintPiece(outside,coat,jacket,tone)
+ // Remove the opening and collar as a union, including a raised hood.
+ outside.globalCompositeOperation='destination-out'
+ outside.fill(new Path2D(openings[coat]))
+ if(collars[layer])outside.fill(new Path2D(collars[layer]))
+ outside.fillRect(126,coat===1?503:coat===6?504:509,208,32)
+ outside.fillRect(0,532,460,492)
+ ctx.save()
+ ctx.beginPath();ctx.rect(0,0,460,532);ctx.clip()
+ ctx.shadowColor='#1c130e77';ctx.shadowBlur=9;ctx.shadowOffsetY=3
+ ctx.drawImage(outside.canvas,0,0)
+ ctx.restore()
+}
+function addHem(ctx,plan){
+ const {layer,tee}=plan
+ if(layer===2||layer===5)return
+ // The narrow exposed base layer sits between the ribbing and waistband.
+ const y=layer===3?508:513
+ const fabric=ctx.getImageData(127,y,206,11)
+ for(let k=0,color=studioRGB(tee.color);k<fabric.data.length;k+=4)
+  tint(fabric.data,k,color,fabric.data[k+1],230)
+ ctx.putImageData(fabric,127,y)
 }
 function studioShoes(ctx,sheet,index){
- const center=studioScenes[index][0]
+ const center=centers[index]
  // The opening at each cuff sits over the shoe tongue.
  for(const sign of [-1,1]){
   ctx.save()
@@ -134,26 +170,69 @@ function studioShoes(ctx,sheet,index){
   ctx.restore()
  }
 }
+function renderStudio(plan,tone,sheets,cap,print){
+ const {layer,coat,mid,tee,jeans,denim,shoe,hat}=plan
+ const ctx=surface()
+ const sheet=id=>sheets[Math.floor(id/3)]
+ ctx.drawImage(sheet(layer),230-centers[layer],0)
+ paintPiece(ctx,layer,mid||tee,tone)
+ if(print)chestPrint(ctx,print,printArea(tee))
+ addHem(ctx,plan)
+ if(coat!==null)putJacket(ctx,sheet(coat),plan,tone)
+ const legs=surface()
+ legs.drawImage(sheet(0),230-centers[denim],0)
+ paintPiece(legs,denim,jeans,tone,true)
+ if(shoe!==denim)studioShoes(legs,sheet(0),shoe)
+ // Preserve the selected sleeves and wrists. Bring only the waistband up
+ // to the curved tee hem, then fade the studio backgrounds into each other.
+ const hem=layer===2?519:layer===3?519:layer===4?523:521
+ const waist=denim===1?529:520
+ const join=ctx.getImageData(0,hem,460,620-hem)
+ const lower=legs.getImageData(0,waist,460,620-waist)
+ for(let y=hem;y<620;y++){
+  const row=Math.round(waist+(y-hem)*(620-waist)/(620-hem))
+  for(let x=0;x<460;x++){
+   const d=Math.abs(x-230)
+   if(d<105&&layer===2&&y<hem+5*(d/105)**2)continue
+   if(d>=105&&y<534)continue
+   // Ease between arm widths, especially from bare arms into hands.
+   const wrist=Math.min(1,Math.max(0,(y-534)/18))
+   const blend=d>151?Math.max(0,(y-540)/80):d>=105?wrist:1
+   const k=4*((y-hem)*460+x),j=4*(((d>=105?y:row)-waist)*460+x)
+   for(let c=0;c<3;c++)join.data[k+c]+=(lower.data[j+c]-join.data[k+c])*blend
+  }
+ }
+ ctx.putImageData(join,0,hem)
+ ctx.drawImage(legs.canvas,0,620,460,404,0,620,460,404)
+ if(cap){
+  const beanie=/beanie/i.test(hat.name)
+  if(beanie)ctx.drawImage(cap,638,684,583,530,182,0,96,80)
+  else ctx.drawImage(cap,hat.studio[1]%2*627+35,637,555,592,178,0,103,76)
+ }
+ return ctx.canvas
+}
 async function drawStudio(root,items,tone){
- const scene=studioScene(items)
- if(scene<0)return
- const hat=items.find(x=>x.type==='Hats'),shoe=items.find(x=>x.type==='Shoes')
- const column=/samba/i.test(shoe.name)?1:/gazelle/i.test(shoe.name)?2:0
+ const plan=studioPlan(items)
+ if(!plan)return
+ const {layer,coat,hat,tee}=plan
+ const request=Symbol()
+ root.preview=request
  try{
-  const [sheet,first,cap]=await Promise.all([studioAsset('studio-'+Math.floor(scene/3)+'.png'),studioAsset('studio-0.png'),hat&&studioAsset(hat.studio[0])])
-  if(!root.isConnected)return
-  const canvas=document.createElement('canvas')
-  canvas.width=460;canvas.height=1024
+  const needed=new Set([0,Math.floor(layer/3)])
+  if(coat!==null)needed.add(Math.floor(coat/3))
+  const [sheets,cap,print]=await Promise.all([
+   Promise.all(studioSheets.map((src,i)=>needed.has(i)?studioAsset(src):null)),
+   hat&&studioAsset(hat.studio[0]),
+   layer===2&&printArea(tee)&&studioAsset(tee.studio[0]).catch(()=>null)
+  ])
+  if(!root.isConnected||root.preview!==request)return
+  const canvas=renderStudio(plan,tone,sheets,cap,print)
   canvas.setAttribute('role','img')
   canvas.setAttribute('aria-label','Studio mannequin wearing '+items.map(x=>x.name).join(', '))
-  const ctx=canvas.getContext('2d')
-  ctx.putImageData(shadeStudio(studioPixels(sheet,scene),scene,items,tone),0,0)
-  if(column!==scene%3)studioShoes(ctx,first,column)
-  if(cap){
-   const beanie=/beanie/i.test(hat.name)
-   ctx.drawImage(cap,hat.studio[1]%2*627+35,627+10,555,592,178,0,103,beanie?83:76)
-  }
   root.replaceChildren(canvas)
-  root.closest('.fitting').querySelector('small').textContent='AI studio preview · Cuts, colors and prints are approximate. See Flat lay for garment details.'
- }catch(err){console.warn('Studio preview unavailable',err)}
+  root.closest('.fitting').querySelector('small').textContent='Studio preview · Approximate colors, cuts and prints. See Flat lay for details.'
+ }catch(err){
+  if(root.isConnected&&root.preview===request)root.innerHTML=mannequin(items,tone)
+  console.warn('Studio preview unavailable',err)
+ }
 }

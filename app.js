@@ -118,7 +118,7 @@ function outfitPreview(){
  return tabs+(figureView&&picks.length?`<div class="fitting">
   <div class="tone"><label><input id="figureTone" type="color" value="${esc(tone)}"><span>${source}</span></label>
   <button id="resetTone" data-act="resetTone" ${db.mannequinTone?'':'hidden'}>${swatch?'Use profile':'Reset'}</button></div>
-  <div id="illustration">${mannequin(picks,tone)}</div>
+  <div id="illustration">${studioPlan(picks)?'<div class="figure preparing">Preparing preview…</div>':mannequin(picks,tone)}</div>
   <small>Approximate colors and cuts. Missing pieces appear in neutral tones.${note}</small></div>`:board)
 }
 function bindTone(){
@@ -127,7 +127,7 @@ function bindTone(){
  const update=()=>drawStudio($('#illustration'),[...picks],input.value)
  update()
  input.oninput=()=>{
-  $('#illustration').innerHTML=mannequin(picks,input.value)
+  if(!studioPlan(picks))$('#illustration').innerHTML=mannequin(picks,input.value)
   update()
   $('.tone span').textContent='Custom tone'
   $('#resetTone').hidden=false
@@ -339,5 +339,6 @@ async function init(){
  document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>go(i))
  window.onpopstate=route
  route()
+ void preloadStudio()
 }
 init().catch(err=>{console.error(err);toast('Unable to open the catalog. Check the local server.')})
