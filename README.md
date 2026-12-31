@@ -12,7 +12,7 @@ cd fold
 ./Open\ Closet.command
 ```
 
-The launcher builds the Swift image processor, starts a local server and opens [Fold](http://127.0.0.1:8791/). Keep Terminal open and use one browser tab. Next time, double-click **Open Closet.command** in Finder to reopen your closet.
+The launcher builds the Swift image processor, starts a local server and opens [Fold](http://127.0.0.1:8791/). Keep Terminal open. Refresh before editing if you changed the closet on another device. Next time, double-click **Open Closet.command** in Finder to reopen your closet.
 
 Once Fold is running, open any of its four pages in the same tab.
 
@@ -24,6 +24,16 @@ Once Fold is running, open any of its four pages in the same tab.
 | [Color analysis](http://127.0.0.1:8791/#analysis) | Take a selfie, upload portraits or choose a palette manually. |
 
 For a first outfit, add a top, bottoms and shoes in **Closet**, then open **Outfits** and click **Suggest outfit**. You can skip color analysis and use **Explore** right away.
+
+### Private iPhone access
+
+1. Install the standalone [Tailscale Mac app](https://tailscale.com/download/mac) and [Tailscale on iPhone](https://tailscale.com/docs/install/ios). Connect both using the same personal account.
+2. Start Fold and double-click **Connect iPhone.command** on the Mac. Follow the one-time Tailscale Serve approval link if prompted. Use private Serve only. HTTPS certificates record the device hostname in public certificate transparency logs.
+3. Open the printed HTTPS address in iPhone Safari. Use **Share → Add to Home Screen → Open as Web App** for a shortcut.
+
+Keep the Mac awake, online and running Fold. The server listens on loopback only. Port 8791 serves local requests, and port 8792 expects the paired account identity from Tailscale Serve. The local pairing file `.env.fold` is ignored by Git. The Mac processes uploads. Both devices use the same catalog and separate browser suggestion histories. Reload before editing when switching devices. Fold rejects stale saves to avoid overwriting a newer catalog.
+
+To turn off this private route, run `/Applications/Tailscale.app/Contents/MacOS/Tailscale serve --https=443 off` on the Mac if Fold is the only service on that port. Local access continues.
 
 ## Closet
 
@@ -52,6 +62,8 @@ Fold fills in **Brand**, **Name**, **Size** and **Misc details** in both Closet 
 
 Choose items on **Closet** and click **Style outfit**, or visit **Outfits** directly and click **Suggest outfit**. For three layers, pin a tee and a hoodie, choose **All 3 layers**, and suggest again to cycle jackets. Pins override the layering menu. Mix layers occasionally includes headwear. **Save look** keeps the combination in Outfits.
 
+Switch between **Mannequin** for an illustrated outfit and **Flat lay** for individual pieces. The mannequin uses your saved skin swatch or a sample tone. Click the swatch to save a custom tone locally. Saving a new skin swatch in Color analysis replaces that override. For supported outfits, Fold combines AI-generated studio templates with local color and garment adjustments in your browser. Other combinations use an illustration. No photo is sent to a generation service when you switch looks. Check Flat lay for prints, accessories and garment details. Fit and sizing can’t be inferred from the preview.
+
 Open **Wada palettes** to search by color name or palette number and filter by size. Choosing a palette replaces pins and builds a look in Explore. The studio compares the reference swatches with the colors you own and flags loose matches. A new suggestion returns to searching all palettes.
 
 Fold ranks candidates using up to 25 points for color harmony, 20 for layering, 10 for proportions, 10 for rotation and 5 for footwear. Personal adds up to 30 for palette preferences. Recency, pins and the layering menu also affect which outfits compete. Fit hints rely on descriptive words such as “boxy” or “slim” in the catalog. Each mode keeps separate suggestion history in your browser.
@@ -62,7 +74,13 @@ Fold ranks candidates using up to 25 points for color harmony, 20 for layering, 
 2. Compare the new piece with owned items in the same category, sorted by color similarity. The report flags similar colors and counts potential pairings.
 3. Click **Try outfits** to open Outfits with the item pinned. Click **Bought it** in Shopping to move it into your closet.
 
-Core outfit counts combine the candidate with a top, bottoms and shoes, skipping redundant slots. A one-piece replaces the top and bottoms. Fold checks up to 600 combinations and shows a plus sign if more exist. Personal also checks profile compatibility. Suggestions come from a small curated list. Check availability, prices and physical fit separately.
+Core outfit counts combine the candidate with a top, bottoms and shoes, skipping redundant slots. A one-piece replaces the top and bottoms. Fold checks up to 600 combinations and shows a plus sign if more exist. Personal also checks profile compatibility. Check availability, prices and physical fit separately.
+
+### What to buy next
+
+In **Shopping**, select a style under **Looking for** to compare up to three colors. Fold ranks 20 shades using Wada matches with your own pieces, color variety and your active Personal preferences. For a sweatshirt, the counts refer to matching bottoms. For jeans, they refer to tops and layers. **Save & compare** adds the idea to your shopping list so you can try outfits before buying.
+
+**Surprise me** favors familiar styles and avoids similar colors in the same category. A specific request can reuse a color from another style, such as a navy sweatshirt when you own a navy hoodie. Uncheck styles under **Styles for automatic suggestions** to hide them from Surprise me. Dress shirts are available only on request. Flannel and heather overshirts count as outer layers.
 
 ## Color analysis
 

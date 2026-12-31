@@ -10,8 +10,23 @@ for(const [type,name,count] of [
   db.items.push({type,id,name:id,color:['#30435c','#eef0e4','#515d6c','#bcc9d4'][i%4]})
  }
 }
-eval(['wada.js','display.js','colors.js'].map(f=>fs.readFileSync(f,'utf8')).join('\n')+`
+eval(['wada.js','display.js','colors.js','studio.js'].map(f=>fs.readFileSync(f,'utf8')).join('\n')+`
 const owned=db.items.map(migrate),by=id=>owned.find(x=>x.id===id)
+const esc=s=>s.replaceAll('<','&lt;')
+const layers=['tee0','hoodie1','jacket2','jeans3','shoe0','cap0'].map(by)
+const demo=[{type:'Tops',name:'White tee'},{type:'Bottoms',name:'Light wash jeans'},{type:'Shoes',studio:['sheet',0]}]
+const work={type:'Jackets',name:'Blue-gray work jacket'}
+const snap={type:'Midlayers',name:'Charcoal snap pullover'}
+assert.equal(studioScene(demo),2)
+assert.equal(studioScene([...demo,snap]),9)
+assert.equal(studioScene([...demo,snap,work]),10)
+assert.equal(studioScene([...demo,work,{...snap,name:'Oatmeal snap pullover'}]),0)
+assert.equal(studioScene([work]),-1)
+assert.deepEqual(studioRGB('#b47e68'),[180,126,104])
+const figure=mannequin(layers,'#865030')
+assert(figure.includes('#865030')&&layers.every(x=>figure.includes(x.color)))
+assert(!mannequin([by('tee0')],'#b47e68').includes(by('jacket2').color))
+assert(!mannequin([{type:'Tops',name:'<unsafe>',color:'<unsafe>'}],'bad').includes('<unsafe>'))
 let recent=[],a=[]
 for(let i=0;i<48;i++){
  a=suggestSet(owned,[],'Auto',recent,a)
@@ -27,6 +42,22 @@ for(let i=0;i<4;i++){
  recent.unshift(a.map(x=>x.id))
 }
 assert.equal(jackets.size,4)
+assert.match(match([ideas.find(x=>x.name==='Plum sweatshirt'),by('jeans0')])[1],/^Plum /)
+const automatic=recommendations(owned,[])
+assert.equal(automatic.length,3)
+assert(!automatic.some(x=>x.style==='dress shirt'))
+assert(!recommendations(owned,[],'',[automatic[0].style]).some(x=>x.style===automatic[0].style))
+for(const [style,type] of shoppingStyles){
+ const options=recommendations(owned,[],style,[style])
+ assert.equal(options.length,3)
+ assert(options.every(x=>x.style===style&&x.type===type&&x.matches.every(y=>owned.includes(y)&&!conflict(x,y))))
+ assert(options.every(x=>x.count<=x.total&&x.why))
+ assert(!recommendations(owned,[options[0]],style).some(x=>x.color===options[0].color))
+ assert(!recommendations([...owned,options[0]],[],style).some(x=>x.color===options[0].color))
+}
+assert.equal(recommendations([],[],'sweatshirt').length,0)
+assert.equal(infer({words:'flannel shirt'},owned).type,'Jackets')
+assert.equal(infer({words:'heather overshirt'},owned).type,'Jackets')
 for(const x of recommendations(owned,[])){
  a=suggestSet([...owned,x],[x],'Auto',recent,a)
  assert(a.includes(x)&&a.every(y=>y===x||owned.includes(y)))

@@ -75,12 +75,13 @@ function match(arr){
  if(!top||!bottom)return [0,'Choose a top and bottoms to compare colors.']
  const a=top.color,b=bottom.color,ha=hue(a),hb=hue(b)
  const gap=Math.abs(lab(a)[0]-lab(b)[0]),angle=Math.abs(ha-hb),d=Math.min(angle,360-angle)
- const title=colorTitle(a)+' + '+colorTitle(b)
+ const shade=x=>x.style&&shoppingColors[x.shade]===x.color?x.shade.toLowerCase():colorTitle(x.color)
+ const title=shade(top)+' + '+shade(bottom)
  let reason,score
  if((a==='#515d6c'||a==='#232d45'||a==='#353d56')&&['#525465','#bcc9d4'].includes(b)){
   reason='The blue in the '+top.name.toLowerCase()+' echoes the denim, keeping the two shades connected.';score=4.1
  }else if(ha===null||hb===null){
-  reason=ha===null&&hb===null?'The neutral pieces work together without competing for attention.':'A neutral '+(ha===null?'top':'base')+' lets the '+colorTitle(ha===null?b:a)+' stand out.'
+  reason=ha===null&&hb===null?'The neutral pieces work together without competing for attention.':'A neutral '+(ha===null?'top':'base')+' lets the '+shade(ha===null?bottom:top)+' stand out.'
   score=3.5
  }else if(d<32){
   reason='The similar hues tie the top and bottoms together.';score=4
@@ -185,27 +186,66 @@ function suggestSet(pool,pinned,plan,recent,active,target){
  else for(let n=0;n<1500;n++)visit(choices.map(c=>c[Math.floor(Math.random()*c.length)]))
  return look
 }
-const ideas=[
- ['Midlayers','Forest green crewneck','#284c3b'],['Tops','Powder blue Oxford shirt','#aac8e1'],['Bottoms','Camel chinos','#bd9869'],['Jackets','Tobacco suede jacket','#945632'],['Midlayers','Burgundy sweatshirt','#843749'],['Tops','Sage tee','#899e83'],['Bottoms','Olive trousers','#656948'],['Midlayers','Navy cardigan','#263656'],['Jackets','Sand overshirt','#c4b393']
-].map(([type,name,color],i)=>({id:'idea'+i,type,name,color,brand:''}))
-function recommendations(owned,wanted){
+// The last flag keeps occasion wear available only by explicit request.
+const shoppingStyles=[
+ ['sweatshirt','Midlayers',/sweat[- ]?shirt|crewneck/i],
+ ['hoodie','Midlayers',/hoodie/i],
+ ['quarter-zip','Midlayers',/quarter[- ]?zip/i],
+ ['sweater','Midlayers',/sweater|jumper/i],
+ ['cardigan','Midlayers',/cardigan/i],
+ ['tee','Tops',/tee|t[- ]?shirt/i],
+ ['rugby polo','Tops',/rugby|polo/i],
+ ['flannel overshirt','Jackets',/flannel/i],
+ ['heather overshirt','Jackets',/heather.*overshirt/i],
+ ['overshirt','Jackets',/overshirt|shacket/i],
+ ['jacket','Jackets',/jacket|bomber|coat/i],
+ ['jeans','Bottoms',/jeans|denim|565|578/i],
+ ['chinos','Bottoms',/chino/i],
+ ['trousers','Bottoms',/trouser/i],
+ ['dress shirt','Tops',/dress shirt|oxford/i,true]
+]
+const shoppingColors={
+ 'Forest green':'#284c3b',Burgundy:'#843749',Navy:'#263656',Olive:'#656948',
+ Sand:'#c4b393',Cream:'#eee6cf','Powder blue':'#aac8e1',Sage:'#899e83',
+ Gray:'#a4a5a6',Charcoal:'#47494d',Black:'#212124',White:'#fafafa',
+ 'Denim blue':'#537194',Rust:'#a34c32',Camel:'#bd9869',Chocolate:'#563d35',
+ Plum:'#67415d',Teal:'#236465','Dusty rose':'#bf8384',Cobalt:'#3154a2'
+}
+const ideas=shoppingStyles.flatMap(([style,type],i)=>Object.entries(shoppingColors).map(([shade,color])=>({
+ id:'idea-'+i+'-'+color.slice(1),style,type,shade,name:shade+' '+style,color,brand:''
+})))
+function recommendations(owned,wanted,focus='',hidden=[]){
  const suggestions=[]
- for(const idea of ideas){
-  const same=[...owned,...wanted].filter(x=>x.type===idea.type)
-  const novelty=Math.min(.35,...same.map(x=>distance(x.color,idea.color)))
-  if(novelty<.085)continue
-  const options=owned.filter(x=>idea.type==='Bottoms'?isUpper(x):x.type==='Bottoms')
-   .map(x=>({x,s:stackScore([idea,x])[0]})).sort((a,b)=>b.s-a.s)
-  if(!options.length)continue
-  const best=options.filter(z=>paletteFit([idea,z.x]).cost<closeMatch)
-  const matches=(best.length?best:options).slice(0,3).map(z=>z.x)
-  suggestions.push({...idea,matches,score:novelty*25+options[0].s+best.length*.7})
+ const catalog=[...owned,...wanted]
+ for(const [style,type,pattern,formal] of shoppingStyles){
+  if(focus?style!==focus:formal||hidden.includes(style))continue
+  const same=catalog.filter(x=>x.type===type)
+  const similar=x=>x.style?x.style===style:pattern.test([x.name,x.model,x.misc].join(' '))
+  const familiar=owned.some(x=>x.type===type&&similar(x))
+  const partners=owned.filter(x=>type==='Bottoms'?isUpper(x):x.type==='Bottoms')
+  if(!partners.length)continue
+  for(const idea of ideas.filter(x=>x.style===style)){
+   const novelty=Math.min(.35,...same.map(x=>distance(x.color,idea.color)))
+   if(novelty<.085&&(!focus||same.some(x=>similar(x)&&distance(x.color,idea.color)<.085)))continue
+   const options=partners.map(x=>({x,cost:paletteFit([idea,x]).cost}))
+   const close=options.filter(o=>o.cost<closeMatch)
+   const strongest=(close.length?close:options).sort((a,b)=>a.cost-b.cost).slice(0,5)
+    .map(({x})=>({x,score:stackScore([idea,x])[0]})).sort((a,b)=>b.score-a.score)
+   const matches=strongest.slice(0,3).map(o=>o.x)
+   const score=strongest[0].score+18*close.length/partners.length+novelty*20+(familiar?5:0)
+   suggestions.push({...idea,matches,score,count:close.length,total:partners.length,why:match([idea,matches[0]])[1]})
+  }
  }
  const picked=[]
- for(const x of suggestions.sort((a,b)=>b.score-a.score))if(!picked.some(y=>y.type===x.type))picked.push(x)
- return picked.slice(0,3)
+ for(const x of suggestions.sort((a,b)=>b.score-a.score)){
+  if(picked.some(y=>distance(x.color,y.color)<.10||(!focus&&y.type===x.type)))continue
+  picked.push(x)
+  if(picked.length===3)break
+ }
+ return picked
 }
 const rules=[
+ [/over[- ]?shirt|shacket|flannel shirt|heather shirt/,'Jackets'],
  [/hoodie|sweat[- ]?shirt|crewneck|quarter[- ]?zip|pullover|cardigan|sweater|fleece|jumper/,'Midlayers'],
  [/jacket|outerwear|coat|parka|blazer|windbreaker/,'Jackets'],
  [/jean|denim|trousers|pants|shorts|skirt|chino|jogger|leggings/,'Bottoms'],
@@ -259,4 +299,72 @@ function importDetails(filename,color,info,owned){
  const fields={type,color,name:parsed.name||basicLabel(color,type,detail),
   brand:parsed.brand||guess.brand||'',size:parsed.size||'',misc:parsed.misc||''}
  return {fields,guess:{...guess,type,auto,detail,uncertain:!category&&guess.uncertain,fromFile:!!parsed.brand}}
+}
+
+// A front-view fashion illustration. Each region is rebuilt from the current
+// slots, so removing a layer never leaves a previous garment underneath.
+function mannequin(items,tone){
+ const [top,mid,jacket,bottom,shoes,hat,one]=types.map(t=>items.find(x=>x.type===t))
+ const color=(x,fallback='#d6d3cb')=>/^#[0-9a-f]{6}$/i.test(x?.color)?x.color:fallback
+ const skin=color({color:tone},'#b47e68')
+ const name=x=>[x?.name,x?.misc,x?.model].join(' ')
+ const mirror=part=>part+'<g transform="translate(300 0) scale(-1 1)">'+part+'</g>'
+ const path=(d,fill,extra='')=>'<path d="'+d+'" fill="'+fill+'" '+extra+'/>'
+ const seam=(d,stroke='#0003',width=1)=>path(d,'none','stroke="'+stroke+'" stroke-width="'+width+'"')
+ const shade=(d,base,light='foldRound')=>path(d,base)+path(d,'url(#'+light+')')
+ const gradient=(id,stops,vertical=false)=>'<linearGradient id="'+id+'" '+(vertical?'x2="0" y2="1"':'')+'>'+stops.map(([pos,c])=>'<stop offset="'+pos+'" stop-color="'+c+'"/>').join('')+'</linearGradient>'
+ const defs='<defs>'+gradient('foldRound',[[0,'#0004'],[.08,'#0001'],[.26,'#fff2'],[.53,'#fff0'],[.84,'#0002'],[1,'#0006']])+
+ gradient('foldBody',[[0,'#0005'],[.08,'#0002'],[.24,'#fff1'],[.55,'#fff0'],[.89,'#0002'],[1,'#0006']])+
+ gradient('foldFall',[[0,'#0005'],[.22,'#0000'],[.84,'#fff1'],[1,'#0002']],true)+
+ '<radialGradient id="foldHead" cx="36%" cy="31%" r="68%"><stop stop-color="#fff3"/><stop offset=".6" stop-color="#fff0"/><stop offset="1" stop-color="#0006"/></radialGradient></defs>'
+ const head=shade('M134 77L132 103L112 116L150 153L188 116L168 103L166 77Z',skin,'foldFall')+
+ shade('M121 57C120 31 133 21 150 21S180 31 179 57Q179 81 158 95Q150 100 142 95Q121 81 121 57',skin,'foldHead')
+ const cap=!hat?'':/beanie/i.test(name(hat))?
+ shade('M117 60Q112 14 150 14Q188 14 183 60Z',color(hat))+shade('M116 46Q150 40 184 46V62Q150 56 116 62Z',color(hat)):
+ shade('M118 56Q117 18 150 18Q183 18 182 56Z',color(hat))+seam('M150 19V47M148 20Q129 29 128 49M152 20Q171 29 172 49')+
+ path('M120 55Q150 39 180 55L186 66Q150 58 114 66Z','#0003')+shade('M118 53Q150 39 182 53L189 61Q188 65 179 62Q150 55 121 62Q112 65 111 61Z',color(hat))
+ const shoe=mirror(shade('M81 593L121 594L124 628Q124 639 96 639L67 639Q57 637 62 624L76 610Z',color(shoes),'foldFall')+
+ path('M61 627Q79 633 124 626L124 636Q112 644 65 639Q59 637 61 627Z',shoes&&/samba|gazelle|spezial/i.test(name(shoes))?'#997451':'#e2dfd6')+
+ seam('M63 623Q80 615 101 629M105 628L116 607')+seam('M80 611L100 612M76 615L96 616M73 619L93 620',shoes?'#fff9':'#fff3',2))
+ const shorts=/shorts/i.test(name(bottom))
+ const skirt=/skirt/i.test(name(bottom))||/dress/i.test(name(one))
+ const denim=color(bottom||one)
+ const legs=mirror(shade('M86 408L134 408L120 606H83Z',skin))
+ const pant=shorts?'M81 318L150 318V393L141 451L72 448Z':
+ 'M82 317L150 317V391L144 433L138 489L141 500L137 510L137 569L132 590L136 596L127 611Q96 606 72 615L68 606L74 599L67 588L70 574L67 508L72 493L69 485L74 396Z'
+ const pants=skirt?legs+shade('M83 319H217L245 518Q150 532 55 518Z',denim,'foldBody'):
+ (shorts?legs:'')+mirror(shade(pant,denim)+path(pant,'url(#foldFall)')+
+ seam('M85 329Q88 361 116 359M82 330L77 438','#fff4')+
+ (shorts?'':seam('M77 438L71 485L75 493L70 508L73 575M74 605Q111 598 131 604','#fff4')+
+ path('M72 493L112 482L82 494L101 507ZM68 588Q112 597 132 576Q120 596 92 596L121 602L74 599Z','#0002')+
+ path('M74 500L123 520L78 508ZM78 581L117 591L76 587Z','#fff2')))+
+ seam('M150 334V391M160 336V368Q160 381 150 381')
+ const outer=jacket||mid||top||one
+ const polo=/rugby|polo/i.test(name(top))
+ const long=!!(jacket||mid||polo||/long sleeve|dress shirt/i.test(name(outer)))
+ const hands=mirror(shade('M48 326L72 325L78 351L77 369Q73 373 69 362L68 379Q66 385 56 378L48 367L45 349Z',skin)+seam('M52 361L57 378M57 362L62 380M62 364L66 378'))
+ const arm='M39 212L72 211L70 268L72 338L48 338L35 270Z'
+ const sleeve=long?'M83 124Q65 124 57 150L34 235L32 263L36 273L32 287L39 322L75 319L80 269L90 206Z':
+ 'M82 124Q65 125 57 147L31 218L76 233L92 190Z'
+ const sleeves=hands+mirror((long?'':shade(arm,skin))+shade(sleeve,color(outer))+
+ (long?path('M33 259L68 271L36 272L58 285L33 280ZM40 311L72 295L60 310Z','#0002')+
+ shade('M38 317L75 312L76 334L41 340Z',color(outer))+seam('M42 335L73 330','#fff3'):seam('M34 213L75 227')))
+ function body(item,hem){
+  const outline='M129 104Q150 126 171 104L217 124Q212 183 221 239L218 275L223 '+hem+'Q150 '+(hem+8)+' 77 '+hem+'L82 275L79 242Q88 175 83 124Z'
+  return shade(outline,color(item),'foldBody')+seam('M79 '+(hem-5)+'q71 8 142 0M125 105Q150 139 175 105')+
+   path('M83 168L106 214L88 193L80 240ZM218 269L191 299L218 283L211 311L222 318ZM80 299L118 317L82 311Z','#0001')
+ }
+ const base=body(top||one,343)+(polo||/dress shirt/i.test(name(top))?mirror(path('M125 101L150 120L131 139L113 111Z','#ede9dd'))+seam('M150 120V161'):'')
+ const hood=/hoodie/i.test(name(mid))
+ const zip=/zip|snap|pullover/i.test(name(mid))
+ const middle=!mid?'':body(mid,327)+shade('M78 317Q150 323 222 317L219 336Q150 343 81 336Z',color(mid),'foldBody')+
+ (hood?mirror(shade('M150 133Q100 118 98 106Q102 86 132 94L132 103Z',color(mid))+seam('M136 126L132 178','#0006',2))+
+ seam('M99 292Q118 279 119 253H181Q182 279 201 292V314H99Z'):
+ zip?mirror(shade('M150 147L116 114L119 89L132 97L150 123Z',color(mid)))+seam('M150 141V195','#0006',4)+seam('M150 141V195','#fff7'): '')
+ const coat=!jacket?'':mirror(shade('M121 104L80 124Q67 141 74 200L77 260L72 324L134 326L134 164Q133 131 121 104Z',color(jacket),'foldBody')+
+ path('M134 164L140 326H134Z','#0002')+seam('M131 151L131 322L75 320M79 245L103 224L119 245L121 318','#fff4')+
+ seam('M77 257L104 230','#0004',3)+seam('M133 159V325','#d7cbb7',1.6)+
+ shade('M119 94L99 130L121 121L136 164L132 118Z',color(jacket))+seam('M100 130L121 121L135 164'))
+ return '<svg class="figure" role="img" aria-label="Mannequin wearing '+esc(items.map(x=>x.name).join(', '))+'" viewBox="0 0 300 660">'+defs+
+ '<ellipse cx="150" cy="637" rx="111" ry="10" fill="#31261814"/>'+head+cap+shoe+pants+sleeves+base+middle+coat+'</svg>'
 }

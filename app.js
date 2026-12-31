@@ -6,10 +6,20 @@ async function post(path,body){
  if(!r.ok)throw Error('Could not process request')
  return r.json()
 }
-let queue=Promise.resolve()
+let queue=Promise.resolve(),catalogVersion,stale=false
 function persist(){
  const body=JSON.stringify(db)
- queue=queue.then(()=>post('state',body)).catch(()=>alert('Save failed. Check the local server before closing this window.'))
+ queue=queue.then(async()=>{
+  if(stale)return
+  const response=await fetch('/state',{method:'POST',body,headers:{'If-Match':catalogVersion}})
+  if(response.status===412){
+   stale=true
+   alert('Your wardrobe changed in another window or on another device. This edit was not saved. Reload Fold before making more edits.')
+   return
+  }
+  if(!response.ok)throw Error('Save failed')
+  catalogVersion=response.headers.get('ETag')
+ }).catch(()=>alert('Save failed. Check the connection to your Mac before closing this window.'))
  return queue
 }
 function modal(title,html){
@@ -61,8 +71,71 @@ function card(x){
  button('•••','edit',x.id,'edit')+'<div class="name">'+dot(x.color)+esc(x.name)+'</div><small>'+esc([x.brand,x.model,x.misc,x.size].filter(Boolean).join(' · ')||x.type)+'</small>'+
  (potential(x)?'<div class="actions">'+button('Compare','compare',x.id)+button('Try','try',x.id)+button('Bought it','buy',x.id)+'</div>':'')+'</article>'
 }
+let shoppingFocus=''
+function renderIdeas(){
+ const root=$('#ideas')
+ if(page!==2){root.replaceChildren();return}
+ const hidden=db.hiddenStyles||[]
+ const recs=recommendations(db.items,db.wanted,shoppingFocus,hidden)
+ const options=shoppingStyles.map(([style])=>'<option value="'+style+'">'+style[0].toUpperCase()+style.slice(1)+'</option>').join('')
+ const prefs=shoppingStyles.filter(([,,,formal])=>!formal).map(([style])=>
+  '<label><input type="checkbox" value="'+style+'" '+(hidden.includes(style)?'':'checked')+'> '+style+'</label>').join('')
+ const empty=!db.items.length?'Add clothes to your closet to get color suggestions.':
+  shoppingStyles.find(([style])=>style===shoppingFocus)?.[1]==='Bottoms'?
+   'Add tops or layers, or choose another style if you already have these colors.':
+   'Check your style preferences or try another item. Fold needs a pairing piece and skips similar colors you already have.'
+ root.innerHTML=`<div class="line ideaHeading"><h2>What to buy next</h2>
+  <label>Looking for<select id="shoppingFocus"><option value="">Surprise me</option>${options}</select></label></div>
+  <small>${personal()?esc(db.profile.name):'Explore'} · Ranked by color harmony, closet matches and new shades.</small>
+  <details id="stylePrefs"><summary>Styles for automatic suggestions</summary>
+  <p>Uncheck styles you rarely wear. You can still request them above. Dress shirts appear only on request.</p>
+  <div>${prefs}</div></details>
+  <div aria-live="polite">${recs.map(x=>`<div class="row ideaRow">${thumb(x)}<div>
+   <b>${dot(x.color)}${esc(x.name)}</b>
+   <small>${x.count} of ${x.total} ${x.type==='Bottoms'?'tops and layers':'bottoms'} are close Wada matches.</small>
+   <small>${x.count?'Pairs with':'Closest options'} ${esc(x.matches.map(y=>y.name).join(', '))}</small>
+   <small>${esc(x.why)}</small></div>${button('Save & compare','idea',x.id)}</div>`).join('')||'<p>'+empty+'</p>'}</div>`
+ const select=$('#shoppingFocus')
+ select.value=shoppingFocus
+ select.onchange=()=>{shoppingFocus=select.value;renderIdeas();$('#shoppingFocus').focus({preventScroll:true})}
+ $('#stylePrefs').onchange=e=>{
+  const {value,checked}=e.target
+  db.hiddenStyles=checked?hidden.filter(s=>s!==value):[...hidden,value]
+  persist();renderIdeas()
+  $('#stylePrefs').open=true
+  $('#stylePrefs input[value="'+value+'"]').focus({preventScroll:true})
+ }
+ if(page===2&&db.wanted.length)$('#ideas').insertAdjacentHTML('beforeend','<details><summary>How are matches counted?</summary><p>Counts show close Wada color matches in each category. Core outfits include the potential piece, a top, bottoms and shoes. A one-piece replaces the top and bottoms. Personal also checks your profile. A plus sign means Fold checked the first 600 combinations. Confirm fit and sizing separately.</p></details>')
+}
+let figureView=true
+function outfitPreview(){
+ const swatch=db.profile?.skin||db.skin
+ const tone=db.mannequinTone||swatch||'#b47e68'
+ const source=db.mannequinTone?'Custom tone':swatch?'Profile tone':'Sample tone'
+ const tabs='<div class="views">'+button('Mannequin','figure','',figureView?'on':'')+button('Flat lay','flat','',figureView?'':'on')+'</div>'
+ const board='<div class="board">'+(picks.map(x=>'<div>'+thumb(x)+'<small>'+esc(x.name)+'</small></div>').join('')||'<p>Choose pieces from your closet or suggest an outfit.</p>')+'</div>'
+ const note=picks.some(x=>x.type==='Accessories')?' Accessories appear in Flat lay.':''
+ return tabs+(figureView&&picks.length?`<div class="fitting">
+  <div class="tone"><label><input id="figureTone" type="color" value="${esc(tone)}"><span>${source}</span></label>
+  <button id="resetTone" data-act="resetTone" ${db.mannequinTone?'':'hidden'}>${swatch?'Use profile':'Reset'}</button></div>
+  <div id="illustration">${mannequin(picks,tone)}</div>
+  <small>Approximate colors and cuts. Missing pieces appear in neutral tones.${note}</small></div>`:board)
+}
+function bindTone(){
+ const input=$('#figureTone')
+ if(!input)return
+ const update=()=>drawStudio($('#illustration'),[...picks],input.value)
+ update()
+ input.oninput=()=>{
+  $('#illustration').innerHTML=mannequin(picks,input.value)
+  update()
+  $('.tone span').textContent='Custom tone'
+  $('#resetTone').hidden=false
+ }
+ input.onchange=()=>{db.mannequinTone=input.value;persist()}
+}
 function render(){
- document.querySelectorAll('nav button').forEach((el,i)=>el.classList.toggle('on',i===page))
+ document.querySelectorAll('nav button').forEach((el,i)=>{el.classList.toggle('on',i===page);el.setAttribute('aria-current',i===page?'page':'false')})
  $('main').className=routes[page]
  $('aside').hidden=page!==1
  document.title=['Closet','Outfits','Shopping','Color analysis'][page]+' · Fold'
@@ -72,8 +145,10 @@ function render(){
  $('#title').textContent=['My closet','Outfits','Shopping'][page]
  $('#add').textContent=['＋ Add clothes','Choose pieces','＋ Upload item'][page]
  const candidate=db.wanted.find(x=>x.id===comparing)||db.wanted[0]
- $('#feature').innerHTML=page===2?'<p>Compare a potential purchase with the same category in your closet, then try it with pieces you own.</p>'+compareItem(candidate):page===1?'<div class="board">'+(picks.map(x=>'<div>'+thumb(x)+'<small>'+esc(x.name)+'</small></div>').join('')||'<p>Choose pieces from your closet or suggest an outfit.</p>')+'</div><h2>Saved outfits</h2>':''
- $('#tray').innerHTML=page===0&&db.items.length?'<div class="line"><span>'+picks.length+' selected · Click a piece to add or remove it</span><div>'+button('Clear','reset')+' '+button('Style outfit','style','','primary')+'</div></div>':''
+ $('#feature').innerHTML=page===2?'<p>Compare a potential purchase with the same category in your closet, then try it with pieces you own.</p>'+compareItem(candidate):page===1?outfitPreview():''
+ $('#savedTitle').hidden=page!==1
+ if(page===1)bindTone()
+ $('#tray').innerHTML=page===0&&db.items.length?'<div class="line"><span>'+picks.length+' selected</span><div>'+button('Clear','reset')+' '+button('Style outfit','style','','primary')+'</div></div>':''
  $('#mode').textContent=db.originals?'Show studio images':'Show my photos'
  const items=page===2?db.wanted:db.items
  const q=$('#query').value.toLowerCase().trim()
@@ -86,9 +161,7 @@ function render(){
   return '<article>'+button(a.map(thumb).join(''),'open',i,'look')+button('×','delete',i,'edit')+'<div class="name">'+esc(l.name)+'</div><small>'+(a.some(potential)?'Shopping • ':'')+a.length+' pieces</small></article>'
  }).join('')||'<p>Build an outfit and choose Save look to keep it here.</p>':
  shown.map(card).join('')||'<p>'+(!items.length?page?'Upload a product photo or save an idea below. Try it with your clothes before you buy.':'Add photos to start your closet.':'No matching items.')+'</p>'
- const recs=page===2?recommendations(db.items,db.wanted):[]
- $('#ideas').innerHTML=recs.length?'<h2>What to buy next</h2><p>Ideas in colors missing from each category, ranked by how well they pair with your closet.</p>'+recs.map(x=>'<div class="row">'+thumb(x)+'<div><b>'+x.name+'</b><small>Pairs with '+esc(x.matches.map(y=>y.name.toLowerCase()).join(', '))+'</small></div>'+button('Save & compare','idea',x.id)+'</div>').join(''):''
- if(page===2&&db.wanted.length)$('#ideas').insertAdjacentHTML('afterbegin','<details><summary>How are matches counted?</summary><p>Counts show close Wada color matches in each category. Core outfits include the potential piece, a top, bottoms and shoes. A one-piece replaces the top and bottoms. Personal also checks your profile. A plus sign means Fold checked the first 600 combinations. Confirm fit and sizing separately.</p></details>')
+ renderIdeas()
  document.querySelectorAll('article').forEach(el=>{
   el.firstElementChild.setAttribute('aria-label',el.querySelector('.name').textContent)
   el.children[1].setAttribute('aria-label',(page===1?'Delete ':'Edit ')+el.querySelector('.name').textContent)
@@ -138,6 +211,8 @@ document.onclick=e=>{
  if(!el)return
  const {act,id}=el.dataset,x=find(id)
  switch(act){
+ case 'figure':case 'flat':figureView=act==='figure';break
+ case 'resetTone':delete db.mannequinTone;persist();break
  case 'style':go(1);if(!picks.length)suggest();return
  case 'reset':reset();break
  case 'compare':comparing=id;render();$('#feature').scrollIntoView();return
@@ -158,7 +233,10 @@ document.onclick=e=>{
  }
  render()
 }
-$('#suggest').onclick=()=>suggest()
+$('#suggest').onclick=()=>{
+ suggest()
+ if(matchMedia('(max-width:760px)').matches)$('#feature').scrollIntoView({block:'start'})
+}
 $('#clear').onclick=()=>{reset();render()}
 $('#mode').onclick=()=>{db.originals=!db.originals;persist();render()}
 $('#query').oninput=render
@@ -248,6 +326,7 @@ function edit(x,file,cut,guess){
 async function init(){
  const r=await fetch('/state')
  if(!r.ok)throw Error('Catalog unavailable')
+ catalogVersion=r.headers.get('ETag')
  db=await r.json()
  db.items??=[];db.wanted??=[];db.looks??=[]
  if(!db.shoppingVersion){

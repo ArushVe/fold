@@ -177,12 +177,13 @@ function renderProfile(){
   camera.disabled=trigger.disabled=false;$('#apply').disabled=false;summarize()
  }
  $('#forget').onclick=()=>{
-  if((db.profile||db.skin)&&!confirm('Remove your saved season and skin swatch?'))return
-  delete db.skin;delete db.contrast;delete db.profile;delete db.pref
+  if((db.profile||db.skin||db.mannequinTone)&&!confirm('Remove your saved season and skin swatch?'))return
+  delete db.mannequinTone;delete db.skin;delete db.contrast;delete db.profile;delete db.pref
   db.mode='explore';persist();renderProfile();render()
  }
  $('#apply').onclick=()=>{
   db.profile={name:season.value,secondary:second.value,system:system.value,values:values(),useContrast:use.checked,skin:use.checked?swatch.value:null}
+  if(use.checked)delete db.mannequinTone
   delete db.skin;delete db.contrast;delete db.pref
   db.mode='personal';persist();toast('Saved '+season.value);go(1);suggest()
  }
